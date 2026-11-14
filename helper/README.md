@@ -23,7 +23,14 @@ builds `helper\dist\BreedLab-Helper.exe` and, after a J/N question, installs it:
   cache from `zoo-auto-mover` (only if not there yet),
 - adds the autostart entry `HKCU\...\Run\BreedLab-Helper` and starts it.
 
-Uninstall: `helper\uninstall_helper.bat` (stops it, removes autostart, keeps the files).
+## Passing it on
+
+Give others only `helper\dist\BreedLab-Helper.exe`. A double-click outside
+`Documents\BreedLab` asks: Yes = install (copy, autostart, start), No = run
+once without autostart. The BreedLab mod must be installed in the game. Expect
+the SmartScreen warning "unknown publisher" (the exe is not signed).
+
+Uninstall: `BreedLab-Helper.exe --uninstall` or `helper\uninstall_helper.bat` (stops it, removes autostart, keeps the files).
 
 ## Files (all in `Documents\BreedLab\`)
 

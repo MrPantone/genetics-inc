@@ -22,7 +22,9 @@ All files live in the helper's folder (default Documents\\BreedLab):
     breedlab-log-archive.txt, colourgenes.txt, pool_colourgenes.json,
     helper.log (what the helper itself did)
 
-    BreedLab-Helper.exe              run (normally started by Windows autostart)
+    BreedLab-Helper.exe              double-click: outside Documents\\BreedLab it asks
+                                     whether to install itself, else it just runs
+    BreedLab-Helper.exe --autostart  what the Windows autostart entry starts
     BreedLab-Helper.exe --install    copy to Documents\\BreedLab, take over the
                                      old zoo-auto-mover files, add autostart, start
     BreedLab-Helper.exe --uninstall  remove the autostart entry (files stay)
@@ -44,7 +46,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 APP = "BreedLab-Helper"
 GAME = "PlanetZoo2.exe"
 EVERY = 15          # s between refreshes while the game runs
@@ -324,6 +326,8 @@ def run() -> None:
     mutex = k32.CreateMutexW(None, False, "Local\\BreedLabHelper")
     if k32.GetLastError() == 183:          # ERROR_ALREADY_EXISTS
         say("another BreedLab-Helper is already running - this one quits")
+        if frozen() and "--autostart" not in sys.argv:
+            message("BreedLab-Helper laeuft bereits im Hintergrund.")
         return
     say(f"BreedLab-Helper {VERSION} started, folder {files.dir}")
     helper = Helper(files)
@@ -376,6 +380,17 @@ def message(text: str, error: bool = False) -> None:
         print(text)
 
 
+def stop_others() -> None:
+    """End running helpers (each one-file exe is two processes), never this one."""
+    me = {os.getpid(), os.getppid()}
+    flt = sum((["/FI", f"PID ne {p}"] for p in me), [])
+    try:
+        subprocess.run(["taskkill", "/F", "/IM", f"{APP}.exe", *flt], capture_output=True,
+                       creationflags=0x08000000)          # CREATE_NO_WINDOW
+    except Exception:
+        pass
+
+
 def install() -> None:
     import winreg
     src = Path(sys.executable if frozen() else __file__).resolve()
@@ -385,6 +400,7 @@ def install() -> None:
     INSTALL_DIR.mkdir(parents=True, exist_ok=True)
     target = INSTALL_DIR / f"{APP}.exe"
     if src != target.resolve():
+        stop_others()
         for _ in range(10):                 # an old helper may still be closing
             try:
                 shutil.copy2(src, target)
@@ -408,9 +424,9 @@ def install() -> None:
     if not ctl.exists():
         ctl.write_text("weiter\n", encoding="utf-8")
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
-        winreg.SetValueEx(key, APP, 0, winreg.REG_SZ, f'"{target}"')
+        winreg.SetValueEx(key, APP, 0, winreg.REG_SZ, f'"{target}" --autostart')
     env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
-    subprocess.Popen([str(target)], cwd=str(INSTALL_DIR), env=env, close_fds=True,
+    subprocess.Popen([str(target), "--autostart"], cwd=str(INSTALL_DIR), env=env, close_fds=True,
                      creationflags=0x00000008 | 0x00000200)   # DETACHED_PROCESS | NEW_PROCESS_GROUP
     message(f"BreedLab-Helper {VERSION} ist installiert und laeuft.\n\n"
             f"Ordner: {INSTALL_DIR}\n"
@@ -420,12 +436,13 @@ def install() -> None:
 
 def uninstall() -> None:
     import winreg
+    stop_others()
     try:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
             winreg.DeleteValue(key, APP)
     except FileNotFoundError:
         pass
-    message(f"Autostart entfernt. Die Dateien in {INSTALL_DIR} bleiben liegen.")
+    message(f"Helfer beendet und Autostart entfernt. Die Dateien in {INSTALL_DIR} bleiben liegen.")
 
 
 def main() -> None:
@@ -433,6 +450,21 @@ def main() -> None:
         install()
     elif "--uninstall" in sys.argv:
         uninstall()
+    elif (frozen() and len(sys.argv) == 1
+          and Path(sys.executable).resolve().parent != INSTALL_DIR.resolve()):
+        # double-click on a copy someone passed on: offer to install
+        answer = ctypes.windll.user32.MessageBoxW(
+            None,
+            f"BreedLab-Helper {VERSION} jetzt installieren?\n\n"
+            f"Ja: nach {INSTALL_DIR} kopieren, mit Windows starten und im Hintergrund "
+            f"auf Planet Zoo 2 warten.\n"
+            f"Nein: nur jetzt einmal laufen lassen (ohne Autostart).\n\n"
+            f"Die BreedLab-Mod muss im Spiel installiert sein.",
+            APP, 0x03 | 0x20)                          # Yes/No/Cancel, question icon
+        if answer == 6:                                # Yes
+            install()
+        elif answer == 7:                              # No
+            run()
     else:
         run()
 
