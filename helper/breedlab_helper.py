@@ -52,7 +52,12 @@ GAME = "PlanetZoo2.exe"
 EVERY = 15          # s between refreshes while the game runs
 IDLE = 10           # s between looks for the game
 NOT_READY = 15      # s to wait while the park is still loading
-POOL_EVERY = 300    # s between memory searches for new storage/market animals
+# 15.11. (MrPantone: colour carriers in the market as fast as possible): new
+# storage/market animals are searched at the next refresh, but the search
+# takes at most a tenth of the time (wait >= 10 x its last duration); an
+# animal not found 3 times is left out (no endless searching)
+POOL_MIN = 15       # s at least between memory searches for new storage/market animals
+POOL_TRIES = 3
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -131,6 +136,8 @@ class Helper:
         self.table = None             # address of the animal table
         self.pool: dict[str, str] = {}  # 48 visible gene letters -> hidden gene (never changes)
         self.pool_scan = 0.0
+        self.pool_cost = 0.0
+        self.pool_fail = {}
         self.last_text = ""
         self.last_control = ""
         self.log_text = ""
@@ -243,8 +250,8 @@ class Helper:
             raise NotReady(f"only {n_park} of {len(beacon['animals'])} park animals matched (park still loading?)")
         pool = beacon.get("pool", [])
         keyed = [("".join(p.get(g, "") for g in B.GENE_KEYS), p) for p in pool]
-        missing = [(k, p) for k, p in keyed if k not in self.pool]
-        if missing and time.time() - self.pool_scan >= POOL_EVERY:
+        missing = [(k, p) for k, p in keyed if k not in self.pool and self.pool_fail.get(k, 0) < POOL_TRIES]
+        if missing and time.time() - self.pool_scan >= max(POOL_MIN, 10 * self.pool_cost):
             self.pool_scan = time.time()
             raw = B.find_gene_records(read, regions, B.gene_patterns([p for _, p in missing]))
             for kk, hits in raw.items():
@@ -252,6 +259,10 @@ class Helper:
                 hids = {letters(h) for _, h in hits}
                 if len(hids) == 1:
                     self.pool[missing[i][0]] = hids.pop()
+            for k, _ in missing:
+                if k not in self.pool:
+                    self.pool_fail[k] = self.pool_fail.get(k, 0) + 1
+            self.pool_cost = time.time() - self.pool_scan
             try:
                 self.f.pool.write_text(json.dumps(self.pool), encoding="ascii")
             except Exception:
