@@ -263,7 +263,13 @@ class Helper:
                 if k not in self.pool:
                     self.pool_fail[k] = self.pool_fail.get(k, 0) + 1
             self.pool_cost = time.time() - self.pool_scan
-            say(f"Speichersuche: {len(missing)} neue Tiere, {sum(1 for k, _ in missing if k in self.pool)} gefunden, {self.pool_cost:.1f} s")
+            split = {}
+            for k, p in missing:
+                w = p.get("src", "?")
+                n, f = split.get(w, (0, 0))
+                split[w] = (n + 1, f + (1 if k in self.pool else 0))
+            say(f"Speichersuche: {len(missing)} neue Tiere, {sum(1 for k, _ in missing if k in self.pool)} gefunden, {self.pool_cost:.1f} s ("
+                + ", ".join(f"{w}: {f} von {n}" for w, (n, f) in sorted(split.items())) + ")")
             try:
                 self.f.pool.write_text(json.dumps(self.pool), encoding="ascii")
             except Exception:
