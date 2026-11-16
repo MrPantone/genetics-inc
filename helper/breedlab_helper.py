@@ -39,6 +39,7 @@ import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -72,6 +73,13 @@ HOT_PAD = 16 * 1024 * 1024
 HOT_KEEP = 3600
 HOT_MAX = 32
 POOL_TRIES = 3
+# 16.11. (MrPantone: beacon and memory search more reliable): the beacon took
+# up to 3 min to be found after loading, and the ~80 s full gene search
+# blocked every refresh (market pages unloaded meanwhile). Regions where the
+# beacon was found are tried first (kept across game starts, the layout is
+# similar: the mailbox sat at 0x3ca0.... every time); the full gene search
+# runs in its own thread, the refresh with its quick search goes on.
+BEACON_HINTS = 16
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -160,6 +168,10 @@ class Helper:
         self.mail_addr = None
         self.mail_seq = 0
         self.mail_searched = 0.0
+        self.beacon_hint: list[int] = []   # region bases where the beacon was found
+        self.beacon_seq = 0
+        self.lock = threading.Lock()
+        self.search: threading.Thread | None = None
         self._load()
 
     # ---- state from earlier runs
@@ -189,6 +201,7 @@ class Helper:
         self.mail_addr = None
         self.mail_searched = 0.0
         self.last_text = ""
+        self.beacon_seq = 0            # seq starts again in a new game; hints are kept
 
     # ---- files
     def control(self) -> str:
@@ -270,14 +283,59 @@ class Helper:
         return out
 
     def _beacon(self, read, handle, regions):
-        """The beacon lives in small allocations: try those first, full scan as fallback."""
+        """Regions of earlier finds first (only a newer beacon counts there:
+        freed memory can still hold an old copy), then the small allocations,
+        full scan as fallback."""
+        b = None
+        if self.beacon_hint:
+            hint = set(self.beacon_hint)
+            for _ in range(3):
+                b = B.find_beacon(read, [r for r in T.writable_regions(handle) if r[0] in hint])
+                if b and b[1]["seq"] > self.beacon_seq:
+                    break
+                b = None
+                time.sleep(0.5)
         end = time.time() + 15
-        while time.time() < end:
+        while not b and time.time() < end:
             b = B.find_beacon(read, [r for r in T.writable_regions(handle) if r[1] <= 0x200000])
+            if not b:
+                time.sleep(0.3)
+        if not b:
+            t0 = time.time()
+            b = B.find_beacon_live(handle, read, regions)
             if b:
-                return b
-            time.sleep(0.3)
-        return B.find_beacon_live(handle, read, regions)
+                say(f"Beacon nach {time.time() - t0:.0f} s Vollsuche gefunden")
+        if b:
+            self.beacon_seq = b[1]["seq"]
+            for rb, rs in T.writable_regions(handle):
+                if rb <= b[0] < rb + rs:
+                    if rb in self.beacon_hint:
+                        self.beacon_hint.remove(rb)
+                    self.beacon_hint = ([rb] + self.beacon_hint)[:BEACON_HINTS]
+                    break
+        return b
+
+    def _full_search(self, read, regions, missing, fk):
+        """The long search over all memory, in its own thread."""
+        try:
+            t0 = time.time()
+            raw = B.find_gene_records(read, regions, B.gene_patterns([p for _, p in missing]))
+            with self.lock:
+                self._take_hits(raw, missing, regions)
+                for k, p in missing:
+                    if k not in self.pool:
+                        self.pool_fail[fk(k, p)] = self.pool_fail.get(fk(k, p), 0) + 1
+                self.pool_cost = time.time() - t0
+                split = {}
+                for k, p in missing:
+                    w = p.get("src", "?")
+                    n, f = split.get(w, (0, 0))
+                    split[w] = (n + 1, f + (1 if k in self.pool else 0))
+                say(f"Speichersuche: {len(missing)} neue Tiere, {sum(1 for k, _ in missing if k in self.pool)} gefunden, {self.pool_cost:.1f} s ("
+                    + ", ".join(f"{w}: {f} von {n}" for w, (n, f) in sorted(split.items())) + f"), {len(self.hot)} Fundbereiche")
+                self._save_pool()
+        except Exception as exc:
+            say(f"Speichersuche abgebrochen: {exc.__class__.__name__}: {exc}")
 
     def build(self, read, handle) -> tuple[str, str]:
         regions = T.writable_regions(handle)
@@ -346,34 +404,27 @@ class Helper:
             if wins:
                 t0 = time.time()
                 raw = B.find_gene_records(read, wins, B.gene_patterns([p for _, p in missing]))
-                found_q = self._take_hits(raw, missing, regions)
+                with self.lock:
+                    found_q = self._take_hits(raw, missing, regions)
                 n_q = len(missing)
                 missing = [(k, p) for k, p in missing if k not in self.pool]
                 if found_q:
                     say(f"Schnellsuche: {found_q} von {n_q} gefunden, {time.time() - t0:.1f} s, "
                         f"{sum(sz for _, sz in wins) // (1024 * 1024)} MB in {len(wins)} Bereichen")
-                    self._save_pool()
+                    with self.lock:
+                        self._save_pool()
                 hot = any(self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
-        if missing and now - self.pool_scan >= (POOL_MIN if hot else max(POOL_MIN, 10 * self.pool_cost)):
+        busy = self.search is not None and self.search.is_alive()
+        if missing and not busy and now - self.pool_scan >= (POOL_MIN if hot else max(POOL_MIN, 10 * self.pool_cost)):
             self.pool_scan = time.time()
-            raw = B.find_gene_records(read, regions, B.gene_patterns([p for _, p in missing]))
-            self._take_hits(raw, missing, regions)
-            for k, p in missing:
-                if k not in self.pool:
-                    self.pool_fail[fk(k, p)] = self.pool_fail.get(fk(k, p), 0) + 1
-            self.pool_cost = time.time() - self.pool_scan
-            split = {}
-            for k, p in missing:
-                w = p.get("src", "?")
-                n, f = split.get(w, (0, 0))
-                split[w] = (n + 1, f + (1 if k in self.pool else 0))
-            say(f"Speichersuche: {len(missing)} neue Tiere, {sum(1 for k, _ in missing if k in self.pool)} gefunden, {self.pool_cost:.1f} s ("
-                + ", ".join(f"{w}: {f} von {n}" for w, (n, f) in sorted(split.items())) + f"), {len(self.hot)} Fundbereiche")
-            self._save_pool()
+            self.search = threading.Thread(target=self._full_search, args=(read, regions, list(missing), fk), daemon=True)
+            self.search.start()
         n_pool = 0
+        with self.lock:
+            pool_now = dict(self.pool)
         for k, _ in keyed:
-            if k in self.pool:
-                lines.append(f"S|{k}|{self.pool[k]}")
+            if k in pool_now:
+                lines.append(f"S|{k}|{pool_now[k]}")
                 n_pool += 1
         text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
         return text, f"{n_park} park animals, {n_pool} of {len(pool)} storage/market animals"
