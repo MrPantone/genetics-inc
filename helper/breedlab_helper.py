@@ -391,12 +391,16 @@ class Helper:
         fk = lambda k, p: (p.get("src", "?"), k)
         # an offer on a page read just now is in memory right now: it is
         # tried again (up to MARKET_TRIES) even if earlier searches missed it
+        # 16.11.: storage animals the same way (0 of 7 found while the storage
+        # screen was closed): a mod that stamps storage rows with "seen" only
+        # on the storage screen; without a stamp (older mod) the old rule
+        stamped = lambda p: p.get("src") == "market" or bool(p.get("seen"))
         missing = [(k, p) for k, p in keyed if k not in self.pool
-                   and (fresh(p) and self.pool_fail.get(fk(k, p), 0) < MARKET_TRIES if p.get("src") == "market"
+                   and (fresh(p) and self.pool_fail.get(fk(k, p), 0) < MARKET_TRIES if stamped(p)
                         else self.pool_fail.get(fk(k, p), 0) < POOL_TRIES)]
         # something never tried yet (a new storage animal) or a market page
         # read just now: search soon instead of after 10x the last search time
-        hot = any(p.get("src") == "market" or self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
+        hot = any(stamped(p) or self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
         found_q = 0
         if missing and self.hot:
             # quick search: only the windows where genes were found before
