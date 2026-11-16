@@ -250,9 +250,13 @@ class Helper:
             raise NotReady(f"only {n_park} of {len(beacon['animals'])} park animals matched (park still loading?)")
         pool = beacon.get("pool", [])
         keyed = [("".join(p.get(g, "") for g in B.GENE_KEYS), p) for p in pool]
-        # 15.11.: market offers of other zoos never have their genome in this
-        # game's memory (0 of 241 found, 87 s per search): storage animals only
-        missing = [(k, p) for k, p in keyed if k not in self.pool and self.pool_fail.get(k, 0) < POOL_TRIES and p.get("src") != "market"]
+        # 15.11. market offers were left out (0 of 241 found). 16.11.: the
+        # installed helper (built before that) found 51 of 51, 111 of 157 and
+        # 21 of 25 market offers while their pages were loaded, and the badges
+        # matched (a visibly albino turtle read as AA at locus 1, a seller's
+        # "ALBINO cA" name as carrier 1). So market offers are searched again;
+        # POOL_TRIES stops offers that never show up.
+        missing = [(k, p) for k, p in keyed if k not in self.pool and self.pool_fail.get(k, 0) < POOL_TRIES]
         if missing and time.time() - self.pool_scan >= max(POOL_MIN, 10 * self.pool_cost):
             self.pool_scan = time.time()
             raw = B.find_gene_records(read, regions, B.gene_patterns([p for _, p in missing]))
