@@ -57,6 +57,11 @@ NOT_READY = 15      # s to wait while the park is still loading
 # takes at most a tenth of the time (wait >= 10 x its last duration); an
 # animal not found 3 times is left out (no endless searching)
 POOL_MIN = 15       # s at least between memory searches for new storage/market animals
+# 16.11.: a market offer's genome is in memory only while its page is loaded
+# (51 of 51 found right after a scan, 0 of 330 half an hour later). Offers
+# read from a page within this many seconds (beacon "seen") are searched at
+# once; older ones are not searched and do not count as failed.
+MARKET_FRESH = 90
 POOL_TRIES = 3
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -256,8 +261,23 @@ class Helper:
         # matched (a visibly albino turtle read as AA at locus 1, a seller's
         # "ALBINO cA" name as carrier 1). So market offers are searched again;
         # POOL_TRIES stops offers that never show up.
-        missing = [(k, p) for k, p in keyed if k not in self.pool and self.pool_fail.get(k, 0) < POOL_TRIES]
-        if missing and time.time() - self.pool_scan >= max(POOL_MIN, 10 * self.pool_cost):
+        now = time.time()
+
+        def fresh(p):
+            try:
+                return now - int(p.get("seen", "") or 0) <= MARKET_FRESH
+            except ValueError:
+                return False
+        # failures count per source: an offer that was never found in the
+        # market gets its own tries once it is bought and lies in storage
+        # (16.11.: Belen, bought, stayed without colour)
+        fk = lambda k, p: (p.get("src", "?"), k)
+        missing = [(k, p) for k, p in keyed if k not in self.pool and self.pool_fail.get(fk(k, p), 0) < POOL_TRIES
+                   and (p.get("src") != "market" or fresh(p))]
+        # something never tried yet (a fresh market page, a new storage
+        # animal): search soon instead of after 10x the last search time
+        hot = any(self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
+        if missing and now - self.pool_scan >= (POOL_MIN if hot else max(POOL_MIN, 10 * self.pool_cost)):
             self.pool_scan = time.time()
             raw = B.find_gene_records(read, regions, B.gene_patterns([p for _, p in missing]))
             for kk, hits in raw.items():
@@ -265,9 +285,9 @@ class Helper:
                 hids = {letters(h) for _, h in hits}
                 if len(hids) == 1:
                     self.pool[missing[i][0]] = hids.pop()
-            for k, _ in missing:
+            for k, p in missing:
                 if k not in self.pool:
-                    self.pool_fail[k] = self.pool_fail.get(k, 0) + 1
+                    self.pool_fail[fk(k, p)] = self.pool_fail.get(fk(k, p), 0) + 1
             self.pool_cost = time.time() - self.pool_scan
             split = {}
             for k, p in missing:
