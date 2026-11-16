@@ -62,6 +62,7 @@ POOL_MIN = 15       # s at least between memory searches for new storage/market 
 # read from a page within this many seconds (beacon "seen") are searched at
 # once; older ones are not searched and do not count as failed.
 MARKET_FRESH = 90
+MARKET_TRIES = 10
 # 16.11. (MrPantone: find the memory area instead of the whole game memory):
 # every hit marks a window of +-HOT_PAD around it inside its region; a quick
 # search over these windows runs first (seconds), the full search (~80 s)
@@ -330,11 +331,14 @@ class Helper:
         # market gets its own tries once it is bought and lies in storage
         # (16.11.: Belen, bought, stayed without colour)
         fk = lambda k, p: (p.get("src", "?"), k)
-        missing = [(k, p) for k, p in keyed if k not in self.pool and self.pool_fail.get(fk(k, p), 0) < POOL_TRIES
-                   and (p.get("src") != "market" or fresh(p))]
-        # something never tried yet (a fresh market page, a new storage
-        # animal): search soon instead of after 10x the last search time
-        hot = any(self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
+        # an offer on a page read just now is in memory right now: it is
+        # tried again (up to MARKET_TRIES) even if earlier searches missed it
+        missing = [(k, p) for k, p in keyed if k not in self.pool
+                   and (fresh(p) and self.pool_fail.get(fk(k, p), 0) < MARKET_TRIES if p.get("src") == "market"
+                        else self.pool_fail.get(fk(k, p), 0) < POOL_TRIES)]
+        # something never tried yet (a new storage animal) or a market page
+        # read just now: search soon instead of after 10x the last search time
+        hot = any(p.get("src") == "market" or self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
         found_q = 0
         if missing and self.hot:
             # quick search: only the windows where genes were found before
