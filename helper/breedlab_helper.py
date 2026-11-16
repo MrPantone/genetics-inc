@@ -62,6 +62,14 @@ POOL_MIN = 15       # s at least between memory searches for new storage/market 
 # read from a page within this many seconds (beacon "seen") are searched at
 # once; older ones are not searched and do not count as failed.
 MARKET_FRESH = 90
+# 16.11. (MrPantone: find the memory area instead of the whole game memory):
+# every hit marks a window of +-HOT_PAD around it inside its region; a quick
+# search over these windows runs first (seconds), the full search (~80 s)
+# only for what the quick one did not find. Windows unused for HOT_KEEP
+# seconds are dropped.
+HOT_PAD = 16 * 1024 * 1024
+HOT_KEEP = 3600
+HOT_MAX = 32
 POOL_TRIES = 3
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
@@ -143,6 +151,7 @@ class Helper:
         self.pool_scan = 0.0
         self.pool_cost = 0.0
         self.pool_fail = {}
+        self.hot: list[list] = []     # [lo, hi, last hit time] memory windows with gene hits
         self.last_text = ""
         self.last_control = ""
         self.log_text = ""
@@ -210,6 +219,55 @@ class Helper:
             say(f"log not written: {exc}")
 
     # ---- reading the game (read-only)
+    def _save_pool(self):
+        try:
+            self.f.pool.write_text(json.dumps(self.pool), encoding="ascii")
+        except Exception:
+            pass
+
+    def _take_hits(self, raw, missing, regions) -> int:
+        """Store found hidden genes; remember a window around every hit."""
+        import bisect
+        bases = [b for b, _ in regions]
+        now, n = time.time(), 0
+        for kk, hits in raw.items():
+            i = kk[0] if isinstance(kk, tuple) else kk
+            hids = {letters(h) for _, h in hits}
+            if len(hids) == 1 and missing[i][0] not in self.pool:
+                self.pool[missing[i][0]] = hids.pop()
+                n += 1
+            for addr, _ in hits:
+                j = bisect.bisect_right(bases, addr) - 1
+                if j < 0:
+                    continue
+                rb, rs = regions[j]
+                if not rb <= addr < rb + rs:
+                    continue
+                lo, hi = max(rb, addr - HOT_PAD), min(rb + rs, addr + HOT_PAD)
+                for w in self.hot:
+                    if lo <= w[1] and w[0] <= hi:      # overlaps: widen it
+                        w[0], w[1], w[2] = min(w[0], lo), max(w[1], hi), now
+                        break
+                else:
+                    self.hot.append([lo, hi, now])
+        self.hot = sorted((w for w in self.hot if now - w[2] < HOT_KEEP), key=lambda w: -w[2])[:HOT_MAX]
+        return n
+
+    def _hot_regions(self, regions) -> list[tuple[int, int]]:
+        """The remembered windows, cut to the regions that still exist."""
+        import bisect
+        bases = [b for b, _ in regions]
+        out = []
+        for lo, hi, _ in sorted(self.hot):
+            j = max(0, bisect.bisect_right(bases, lo) - 1)
+            while j < len(regions) and regions[j][0] < hi:
+                rb, rs = regions[j]
+                a, b = max(lo, rb), min(hi, rb + rs)
+                if b - a > 24:
+                    out.append((a, b - a))
+                j += 1
+        return out
+
     def _beacon(self, read, handle, regions):
         """The beacon lives in small allocations: try those first, full scan as fallback."""
         end = time.time() + 15
@@ -277,14 +335,25 @@ class Helper:
         # something never tried yet (a fresh market page, a new storage
         # animal): search soon instead of after 10x the last search time
         hot = any(self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
+        found_q = 0
+        if missing and self.hot:
+            # quick search: only the windows where genes were found before
+            wins = self._hot_regions(regions)
+            if wins:
+                t0 = time.time()
+                raw = B.find_gene_records(read, wins, B.gene_patterns([p for _, p in missing]))
+                found_q = self._take_hits(raw, missing, regions)
+                n_q = len(missing)
+                missing = [(k, p) for k, p in missing if k not in self.pool]
+                if found_q:
+                    say(f"Schnellsuche: {found_q} von {n_q} gefunden, {time.time() - t0:.1f} s, "
+                        f"{sum(sz for _, sz in wins) // (1024 * 1024)} MB in {len(wins)} Bereichen")
+                    self._save_pool()
+                hot = any(self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
         if missing and now - self.pool_scan >= (POOL_MIN if hot else max(POOL_MIN, 10 * self.pool_cost)):
             self.pool_scan = time.time()
             raw = B.find_gene_records(read, regions, B.gene_patterns([p for _, p in missing]))
-            for kk, hits in raw.items():
-                i = kk[0] if isinstance(kk, tuple) else kk
-                hids = {letters(h) for _, h in hits}
-                if len(hids) == 1:
-                    self.pool[missing[i][0]] = hids.pop()
+            self._take_hits(raw, missing, regions)
             for k, p in missing:
                 if k not in self.pool:
                     self.pool_fail[fk(k, p)] = self.pool_fail.get(fk(k, p), 0) + 1
@@ -295,11 +364,8 @@ class Helper:
                 n, f = split.get(w, (0, 0))
                 split[w] = (n + 1, f + (1 if k in self.pool else 0))
             say(f"Speichersuche: {len(missing)} neue Tiere, {sum(1 for k, _ in missing if k in self.pool)} gefunden, {self.pool_cost:.1f} s ("
-                + ", ".join(f"{w}: {f} von {n}" for w, (n, f) in sorted(split.items())) + ")")
-            try:
-                self.f.pool.write_text(json.dumps(self.pool), encoding="ascii")
-            except Exception:
-                pass
+                + ", ".join(f"{w}: {f} von {n}" for w, (n, f) in sorted(split.items())) + f"), {len(self.hot)} Fundbereiche")
+            self._save_pool()
         n_pool = 0
         for k, _ in keyed:
             if k in self.pool:
