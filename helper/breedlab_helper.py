@@ -420,10 +420,17 @@ class Helper:
         # 16.11.: storage animals the same way (0 of 7 found while the storage
         # screen was closed): a mod that stamps storage rows with "seen" only
         # on the storage screen; without a stamp (older mod) the old rule
+        # 16.11. 11:31 (MrPantone: storage animals were found at once before,
+        # now not at all): a stale storage stamp must never hide an animal;
+        # storage keeps the old rule and a fresh stamp only adds tries
         stamped = lambda p: p.get("src") == "market" or bool(p.get("seen"))
-        missing = [(k, p) for k, p in keyed if k not in self.pool
-                   and (fresh(p) and self.pool_fail.get(fk(k, p), 0) < MARKET_TRIES if stamped(p)
-                        else self.pool_fail.get(fk(k, p), 0) < POOL_TRIES)]
+
+        def wanted(k, p):
+            n = self.pool_fail.get(fk(k, p), 0)
+            if p.get("src") == "market":
+                return fresh(p) and n < MARKET_TRIES
+            return n < (MARKET_TRIES if p.get("seen") and fresh(p) else POOL_TRIES)
+        missing = [(k, p) for k, p in keyed if k not in self.pool and wanted(k, p)]
         # something never tried yet (a new storage animal) or a market page
         # read just now: search soon instead of after 10x the last search time
         hot = any(stamped(p) or self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
