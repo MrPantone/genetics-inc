@@ -319,9 +319,35 @@ class Helper:
         """The long search over all memory, in its own thread."""
         try:
             t0 = time.time()
-            raw = B.find_gene_records(read, regions, B.gene_patterns([p for _, p in missing]))
+            # 16.11. (market: 5 of 17, the pages were gone before the search got
+            # there): regions closest to earlier finds first, in batches of
+            # ~512 MB; finds are kept after every batch, and the search stops
+            # once everything is found
+            hot = [(lo, hi) for lo, hi, _ in self.hot]
+
+            def dist(r):
+                rb, rs = r
+                if not hot:
+                    return 0
+                return min(0 if lo < rb + rs and rb < hi else min(abs(rb - hi), abs(lo - (rb + rs)))
+                           for lo, hi in hot)
+            order = sorted(regions, key=dist)
+            left = list(missing)
+            batch, size = [], 0
+            for r in order + [None]:
+                if r is not None:
+                    batch.append(r)
+                    size += r[1]
+                    if size < 512 * 1024 * 1024:
+                        continue
+                if not batch or not left:
+                    break
+                raw = B.find_gene_records(read, batch, B.gene_patterns([p for _, p in left]))
+                with self.lock:
+                    self._take_hits(raw, left, regions)
+                left = [(k, p) for k, p in left if k not in self.pool]
+                batch, size = [], 0
             with self.lock:
-                self._take_hits(raw, missing, regions)
                 for k, p in missing:
                     if k not in self.pool:
                         self.pool_fail[fk(k, p)] = self.pool_fail.get(fk(k, p), 0) + 1
