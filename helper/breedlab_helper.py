@@ -47,7 +47,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 APP = "BreedLab-Helper"
 GAME = "PlanetZoo2.exe"
 EVERY = 15          # s between refreshes while the game runs
@@ -101,6 +101,15 @@ STATS_EVERY = 600
 # PEEK s (only its last regions, cheap): an offer with a newer "seen" stamp
 # and no colour yet starts the next refresh at once.
 PEEK = 1.5
+# 18.11. 16:00 (Bilanz 15:43-16:52, market only 70-135 of 211-291 known):
+# (1) one storage animal that is not in memory got a ~100 s full search every
+# 2 min (12x, its storage stamp moved on every storage read), which kept the
+# search thread busy so fresh market offers never got one; its new stamps also
+# fired the "new page" refreshes (6-17 per 10 min) with nothing to search.
+# Storage animals now get POOL_TRIES full searches in all, and only animals
+# that can still be searched start a refresh. (2) After a helper restart the
+# remembered memory windows were gone (3 windows instead of 9, quick search
+# 0-2 hits); windows and beacon/mailbox hints are now kept in hints.json.
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -139,6 +148,7 @@ class Files:
         self.archive = d / "breedlab-log-archive.txt"
         self.colourgenes = d / "colourgenes.txt"
         self.pool = d / "pool_colourgenes.json"
+        self.hints = d / "hints.json"
         self.helper_log = d / "helper.log"
 
 
@@ -201,6 +211,7 @@ class Helper:
         self.mail_hint: list[int] = []     # earlier mailbox addresses (kept across game starts)
         self.quick_try: dict = {}          # (src, key) -> (time, seen stamp) of the last quick miss
         self.full_try: dict = {}           # (src, key) -> seen stamp at the last full-search miss
+        self.pid = 0                       # game process the hints belong to
         self.peek_mark = 0                 # newest "seen" stamp the last refresh handled
         self.stats = {"t0": time.time(), "peeks": 0, "ticks": 0, "tick_s": 0.0, "quick_s": 0.0, "quick_n": 0,
                       "quick_found": 0, "full_s": 0.0, "full_n": 0, "full_found": 0, "cov": ""}
@@ -219,6 +230,14 @@ class Helper:
                 p = line.split("|")
                 if len(p) == 3 and p[0] == "S" and len(p[1]) == 48:
                     self.pool.setdefault(p[1], p[2])
+        except Exception:
+            pass
+        try:   # memory windows and hints of the last run (same game process: exact, else a good guess)
+            h = json.loads(self.f.hints.read_text(encoding="ascii"))
+            self.pid = int(h.get("pid", 0))
+            self.hot = [list(w) for w in h.get("hot", []) if len(w) == 3]
+            self.beacon_hint = [int(x) for x in h.get("beacon", [])]
+            self.mail_hint = [int(x) for x in h.get("mail", [])]
         except Exception:
             pass
         try:   # no double lines in the archive after a restart
@@ -464,18 +483,17 @@ class Helper:
         # storage keeps the old rule and a fresh stamp only adds tries
         stamped = lambda p: p.get("src") == "market" or bool(p.get("seen"))
 
-        def wanted(k, p):
-            n = self.pool_fail.get(fk(k, p), 0)
-            if p.get("src") == "market":
-                return fresh(p) and n < MARKET_TRIES
-            return n < (MARKET_TRIES if p.get("seen") and fresh(p) else POOL_TRIES)
+        wanted = lambda k, p: self._wanted(k, p, now)
         missing = [(k, p) for k, p in keyed if k not in self.pool and wanted(k, p)]
         self.peek_mark = max([self.peek_mark] + [_stamp(p) for _, p in keyed])
 
         def new_chance(k, p):
             """never missed a full search, or its page was read again since"""
             f = fk(k, p)
-            return f not in self.full_try or (stamped(p) and p.get("seen", "") != self.full_try[f])
+            if f not in self.full_try:
+                return True
+            # 18.11.: only a market page read again is a new chance; storage stamps move all the time
+            return p.get("src") == "market" and p.get("seen", "") != self.full_try[f]
         # 18.11.: only something new is searched soon; repeats wait 10x the last search time
         hot = any(new_chance(k, p) for k, p in missing)
         found_q = 0
@@ -565,6 +583,21 @@ class Helper:
                 self.mail_addr = None
                 self.mail_searched = 0.0
 
+    def _wanted(self, k: str, p: dict, now: float) -> bool:
+        """Can this storage/market animal still be searched?"""
+        n = self.pool_fail.get((p.get("src", "?"), k), 0)
+        if p.get("src") == "market":
+            return now - _stamp(p) <= MARKET_FRESH and n < MARKET_TRIES
+        return n < POOL_TRIES
+
+    def save_hints(self) -> None:
+        try:
+            with self.lock:
+                data = {"pid": self.pid, "hot": self.hot, "beacon": self.beacon_hint, "mail": self.mail_hint}
+            self.f.hints.write_text(json.dumps(data), encoding="ascii")
+        except Exception:
+            pass
+
     def peek(self, read, handle) -> bool:
         """Cheap look between refreshes: a page was read since the last
         refresh and holds an animal without colour gene -> refresh now."""
@@ -577,7 +610,8 @@ class Helper:
                 return False
             with self.lock:
                 for p in b[1].get("pool", []):
-                    if _stamp(p) > self.peek_mark and "".join(p.get(g, "") for g in B.GENE_KEYS) not in self.pool:
+                    k = "".join(p.get(g, "") for g in B.GENE_KEYS)
+                    if _stamp(p) > self.peek_mark and k not in self.pool and self._wanted(k, p, time.time()):
                         self.stats["peeks"] += 1
                         return True
         except Exception:
