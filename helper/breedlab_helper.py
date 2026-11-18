@@ -47,7 +47,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 APP = "BreedLab-Helper"
 GAME = "PlanetZoo2.exe"
 EVERY = 15          # s between refreshes while the game runs
@@ -80,6 +80,19 @@ POOL_TRIES = 3
 # similar: the mailbox sat at 0x3ca0.... every time); the full gene search
 # runs in its own thread, the refresh with its quick search goes on.
 BEACON_HINTS = 16
+# 18.11. (evaluation of helper.log 15.-18.11., MrPantone: faster and more
+# efficient): 34 of 76 full searches (~100 s each, 56 min in all) found
+# nothing; they were repeats for the same animals whose page was gone. The
+# quick search ran on every refresh for the same missing animals (4-9 s each,
+# a refresh took ~24 s instead of 15 s). The mailbox was searched over all
+# memory after every game start (35-60 s before the first delivery).
+# Now: an animal that missed a search is searched again only once its page
+# was read again (new "seen" stamp) or, quick search only, after QUICK_RETRY;
+# the refresh keeps a fixed EVERY period; the mailbox is looked for near its
+# last address first; a "Bilanz" line every STATS_EVERY seconds.
+QUICK_RETRY = 120
+MAIL_PAD = 64 * 1024 * 1024
+STATS_EVERY = 600
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -170,6 +183,11 @@ class Helper:
         self.mail_searched = 0.0
         self.beacon_hint: list[int] = []   # region bases where the beacon was found
         self.beacon_seq = 0
+        self.mail_hint: list[int] = []     # earlier mailbox addresses (kept across game starts)
+        self.quick_try: dict = {}          # (src, key) -> (time, seen stamp) of the last quick miss
+        self.full_try: dict = {}           # (src, key) -> seen stamp at the last full-search miss
+        self.stats = {"t0": time.time(), "ticks": 0, "tick_s": 0.0, "quick_s": 0.0, "quick_n": 0,
+                      "quick_found": 0, "full_s": 0.0, "full_n": 0, "full_found": 0, "cov": ""}
         self.lock = threading.Lock()
         self.search: threading.Thread | None = None
         self._load()
@@ -351,7 +369,12 @@ class Helper:
                 for k, p in missing:
                     if k not in self.pool:
                         self.pool_fail[fk(k, p)] = self.pool_fail.get(fk(k, p), 0) + 1
+                        self.full_try[fk(k, p)] = p.get("seen", "")
                 self.pool_cost = time.time() - t0
+                st = self.stats
+                st["full_s"] += self.pool_cost
+                st["full_n"] += 1
+                st["full_found"] += sum(1 for k, _ in missing if k in self.pool)
                 split = {}
                 for k, p in missing:
                     w = p.get("src", "?")
@@ -431,26 +454,40 @@ class Helper:
                 return fresh(p) and n < MARKET_TRIES
             return n < (MARKET_TRIES if p.get("seen") and fresh(p) else POOL_TRIES)
         missing = [(k, p) for k, p in keyed if k not in self.pool and wanted(k, p)]
-        # something never tried yet (a new storage animal) or a market page
-        # read just now: search soon instead of after 10x the last search time
-        hot = any(stamped(p) or self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
+
+        def new_chance(k, p):
+            """never missed a full search, or its page was read again since"""
+            f = fk(k, p)
+            return f not in self.full_try or (stamped(p) and p.get("seen", "") != self.full_try[f])
+        # 18.11.: only something new is searched soon; repeats wait 10x the last search time
+        hot = any(new_chance(k, p) for k, p in missing)
         found_q = 0
-        if missing and self.hot:
+        quick = [(k, p) for k, p in missing
+                 if fk(k, p) not in self.quick_try
+                 or self.quick_try[fk(k, p)][1] != p.get("seen", "")
+                 or now - self.quick_try[fk(k, p)][0] >= QUICK_RETRY]
+        if quick and self.hot:
             # quick search: only the windows where genes were found before
             wins = self._hot_regions(regions)
             if wins:
                 t0 = time.time()
-                raw = B.find_gene_records(read, wins, B.gene_patterns([p for _, p in missing]))
+                raw = B.find_gene_records(read, wins, B.gene_patterns([p for _, p in quick]))
                 with self.lock:
-                    found_q = self._take_hits(raw, missing, regions)
-                n_q = len(missing)
+                    found_q = self._take_hits(raw, quick, regions)
+                n_q = len(quick)
+                for k, p in quick:
+                    if k not in self.pool:
+                        self.quick_try[fk(k, p)] = (now, p.get("seen", ""))
                 missing = [(k, p) for k, p in missing if k not in self.pool]
+                self.stats["quick_s"] += time.time() - t0
+                self.stats["quick_n"] += 1
+                self.stats["quick_found"] += found_q
                 if found_q:
                     say(f"Schnellsuche: {found_q} von {n_q} gefunden, {time.time() - t0:.1f} s, "
                         f"{sum(sz for _, sz in wins) // (1024 * 1024)} MB in {len(wins)} Bereichen")
                     with self.lock:
                         self._save_pool()
-                hot = any(self.pool_fail.get(fk(k, p), 0) == 0 for k, p in missing)
+                hot = any(new_chance(k, p) for k, p in missing)
         busy = self.search is not None and self.search.is_alive()
         if missing and not busy and now - self.pool_scan >= (POOL_MIN if hot else max(POOL_MIN, 10 * self.pool_cost)):
             self.pool_scan = time.time()
@@ -464,6 +501,11 @@ class Helper:
                 lines.append(f"S|{k}|{pool_now[k]}")
                 n_pool += 1
         text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
+        cov = {}
+        for k, p in keyed:
+            n, f = cov.get(p.get("src", "?"), (0, 0))
+            cov[p.get("src", "?")] = (n + 1, f + (1 if k in pool_now else 0))
+        self.stats["cov"] = ", ".join(f"{w} {f}/{n}" for w, (n, f) in sorted(cov.items()))
         return text, f"{n_park} park animals, {n_pool} of {len(pool)} storage/market animals"
 
     # ---- the one write: BreedLab's mailbox
@@ -473,11 +515,27 @@ class Helper:
                 if time.time() - self.mail_searched < 120:
                     return                    # full search at most every 2 min
                 self.mail_searched = time.time()
-                found = M.find_mailbox(read, T.writable_regions(pm.process_handle))
+                regions = T.writable_regions(pm.process_handle)
+                t0, found, how = time.time(), None, "Vollsuche"
+                if self.mail_hint:
+                    near = []
+                    for rb, rs in regions:
+                        for a in self.mail_hint:
+                            lo, hi = max(rb, a - MAIL_PAD), min(rb + rs, a + MAIL_PAD)
+                            if hi - lo > 64:
+                                near.append((lo, hi - lo))
+                                break
+                    found, how = M.find_mailbox(read, near), "nahe der alten Adresse"
+                    if not found:
+                        self.mail_searched = 0.0    # cheap miss: the full search may follow at once
+                if not found:
+                    found, how = M.find_mailbox(read, regions), "Vollsuche"
                 if not found:
                     say("no BreedLab mailbox found (yet)")
                     return
                 self.mail_addr, _, self.mail_seq = found
+                self.mail_hint = ([self.mail_addr] + [a for a in self.mail_hint if a != self.mail_addr])[:4]
+                say(f"Mailbox gefunden ({how}, {time.time() - t0:.1f} s)")
             try:
                 self.mail_seq += 1
                 ch = {"colourgenes": text}
@@ -490,8 +548,24 @@ class Helper:
                 self.mail_addr = None
                 self.mail_searched = 0.0
 
+    def report(self, force: bool = False) -> None:
+        st = self.stats
+        span = time.time() - st["t0"]
+        if not st["ticks"] or (span < STATS_EVERY and not force):
+            return
+        say(f"Bilanz {span / 60:.0f} min: {st['ticks']} Runden, je {st['tick_s'] / st['ticks']:.1f} s; "
+            f"Schnellsuche {st['quick_n']}x, {st['quick_s']:.0f} s, {st['quick_found']} gefunden; "
+            f"Speichersuche {st['full_n']}x, {st['full_s']:.0f} s, {st['full_found']} gefunden; "
+            f"Farbgene bekannt: {st['cov'] or '-'}")
+        self.stats.update(t0=time.time(), ticks=0, tick_s=0.0, quick_s=0.0, quick_n=0, quick_found=0,
+                          full_s=0.0, full_n=0, full_found=0)
+
     def tick(self, pm, read) -> None:
+        t_tick = time.time()
         text, summary = self.build(read, pm.process_handle)
+        self.stats["ticks"] += 1
+        self.stats["tick_s"] += time.time() - t_tick
+        self.report()
         ctl = self.control()
         if text != self.last_text or self.mail_addr is None or ctl != self.last_control:
             self.last_text, self.last_control = text, ctl
@@ -538,6 +612,13 @@ def run() -> None:
         if pm is None:
             time.sleep(IDLE)
             continue
+        if not alive(pm):                  # 17.11.: an exiting game was found 50x in 1 s
+            try:
+                pm.close_process()
+            except Exception:
+                pass
+            time.sleep(IDLE)
+            continue
         say(f"{GAME} found (pid {pm.process_id})")
         helper.new_game()
 
@@ -550,9 +631,10 @@ def run() -> None:
         waiting = ""
         while alive(pm):
             try:
+                t0 = time.time()
                 helper.tick(pm, read)
                 waiting = ""
-                time.sleep(EVERY)
+                time.sleep(max(3.0, EVERY - (time.time() - t0)))   # fixed period, not work + 15 s
             except NotReady as exc:
                 if str(exc) != waiting:
                     waiting = str(exc)
@@ -562,11 +644,13 @@ def run() -> None:
                 if alive(pm):
                     say(f"error: {exc.__class__.__name__}: {exc}")
                     time.sleep(NOT_READY)
+        helper.report(force=True)
         say(f"{GAME} closed - waiting for the next start")
         try:
             pm.close_process()
         except Exception:
             pass
+        time.sleep(IDLE)
     del mutex
 
 
