@@ -47,7 +47,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.2.0"
+VERSION = "1.3.0"
 APP = "BreedLab-Helper"
 GAME = "PlanetZoo2.exe"
 EVERY = 15          # s between refreshes while the game runs
@@ -93,6 +93,14 @@ BEACON_HINTS = 16
 QUICK_RETRY = 120
 MAIL_PAD = 64 * 1024 * 1024
 STATS_EVERY = 600
+# 18.11. 14:13 (MrPantone: market colours sooner, above all the live page while
+# he pages by hand): Bilanz 12:00-15:12 market 106-158 of 155-311 known, but
+# every quick search that ran found 100 %. It ran too late: a page read just
+# after a refresh waited up to 15 s plus beacon time, and the background scan
+# turns a page every ~1 s. Between refreshes the beacon is now peeked every
+# PEEK s (only its last regions, cheap): an offer with a newer "seen" stamp
+# and no colour yet starts the next refresh at once.
+PEEK = 1.5
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 
 
@@ -165,6 +173,13 @@ def letters(raw: bytes) -> str:
     return "".join("ABCD"[x] if x < 4 else "?" for x in raw)
 
 
+def _stamp(p) -> int:
+    try:
+        return int(p.get("seen", "") or 0)
+    except ValueError:
+        return 0
+
+
 class Helper:
     def __init__(self, files: Files):
         self.f = files
@@ -186,7 +201,8 @@ class Helper:
         self.mail_hint: list[int] = []     # earlier mailbox addresses (kept across game starts)
         self.quick_try: dict = {}          # (src, key) -> (time, seen stamp) of the last quick miss
         self.full_try: dict = {}           # (src, key) -> seen stamp at the last full-search miss
-        self.stats = {"t0": time.time(), "ticks": 0, "tick_s": 0.0, "quick_s": 0.0, "quick_n": 0,
+        self.peek_mark = 0                 # newest "seen" stamp the last refresh handled
+        self.stats = {"t0": time.time(), "peeks": 0, "ticks": 0, "tick_s": 0.0, "quick_s": 0.0, "quick_n": 0,
                       "quick_found": 0, "full_s": 0.0, "full_n": 0, "full_found": 0, "cov": ""}
         self.lock = threading.Lock()
         self.search: threading.Thread | None = None
@@ -454,6 +470,7 @@ class Helper:
                 return fresh(p) and n < MARKET_TRIES
             return n < (MARKET_TRIES if p.get("seen") and fresh(p) else POOL_TRIES)
         missing = [(k, p) for k, p in keyed if k not in self.pool and wanted(k, p)]
+        self.peek_mark = max([self.peek_mark] + [_stamp(p) for _, p in keyed])
 
         def new_chance(k, p):
             """never missed a full search, or its page was read again since"""
@@ -548,16 +565,35 @@ class Helper:
                 self.mail_addr = None
                 self.mail_searched = 0.0
 
+    def peek(self, read, handle) -> bool:
+        """Cheap look between refreshes: a page was read since the last
+        refresh and holds an animal without colour gene -> refresh now."""
+        if not self.beacon_hint:
+            return False
+        try:
+            hint = set(self.beacon_hint)
+            b = B.find_beacon(read, [r for r in T.writable_regions(handle) if r[0] in hint])
+            if not b or b[1]["seq"] < self.beacon_seq:
+                return False
+            with self.lock:
+                for p in b[1].get("pool", []):
+                    if _stamp(p) > self.peek_mark and "".join(p.get(g, "") for g in B.GENE_KEYS) not in self.pool:
+                        self.stats["peeks"] += 1
+                        return True
+        except Exception:
+            pass
+        return False
+
     def report(self, force: bool = False) -> None:
         st = self.stats
         span = time.time() - st["t0"]
         if not st["ticks"] or (span < STATS_EVERY and not force):
             return
-        say(f"Bilanz {span / 60:.0f} min: {st['ticks']} Runden, je {st['tick_s'] / st['ticks']:.1f} s; "
+        say(f"Bilanz {span / 60:.0f} min: {st['ticks']} Runden ({st['peeks']} sofort wegen neuer Seite), je {st['tick_s'] / st['ticks']:.1f} s; "
             f"Schnellsuche {st['quick_n']}x, {st['quick_s']:.0f} s, {st['quick_found']} gefunden; "
             f"Speichersuche {st['full_n']}x, {st['full_s']:.0f} s, {st['full_found']} gefunden; "
             f"Farbgene bekannt: {st['cov'] or '-'}")
-        self.stats.update(t0=time.time(), ticks=0, tick_s=0.0, quick_s=0.0, quick_n=0, quick_found=0,
+        self.stats.update(t0=time.time(), peeks=0, ticks=0, tick_s=0.0, quick_s=0.0, quick_n=0, quick_found=0,
                           full_s=0.0, full_n=0, full_found=0)
 
     def tick(self, pm, read) -> None:
@@ -634,7 +670,10 @@ def run() -> None:
                 t0 = time.time()
                 helper.tick(pm, read)
                 waiting = ""
-                time.sleep(max(3.0, EVERY - (time.time() - t0)))   # fixed period, not work + 15 s
+                # fixed period, not work + 15 s; meanwhile peek for freshly read pages
+                time.sleep(PEEK)
+                while time.time() - t0 < EVERY and not helper.peek(read, pm.process_handle):
+                    time.sleep(PEEK)
             except NotReady as exc:
                 if str(exc) != waiting:
                     waiting = str(exc)
