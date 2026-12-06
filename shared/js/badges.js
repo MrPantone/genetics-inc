@@ -66,7 +66,7 @@ export function decorate(listings, pick = badgeFor) {
         // the top of the row, above the name column, as in the first version.
         if (!badge) {
             badge = document.createElement('div');
-            badge.style.cssText = 'position:absolute;top:1px;left:86px;z-index:5;padding:0 7px;border-radius:8px;'
+            badge.style.cssText = 'position:absolute;top:-2px;left:86px;z-index:5;padding:0 7px;border-radius:8px;'
                 + 'font-size:11px;font-weight:bold;color:#fff;pointer-events:none;white-space:nowrap;';
             badge.className = BADGE_CLASS;
             row.appendChild(badge);
