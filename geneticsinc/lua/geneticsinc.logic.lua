@@ -51,6 +51,8 @@ Logic.tHabNames = {}
 Logic.tAnimalCache = {}
 Logic.tSpCache = {}
 Logic.nScans = 0
+Logic.nMine = 0
+Logic.nMineSpecies = 0
 Logic.sScanState = "not yet"
 
 local function clean(s)
@@ -122,6 +124,12 @@ Logic.Scan = function(self)
 	self.sMine = table.concat(tMine, "\n")
 	self.tLastSpeciesInfo = tInfo
 	self.sScanState = string.format("scan %d: %d animals", self.nScans, #tMine)
+	self.nMine = #tMine
+	local nSp = 0
+	for _ in pairs(tInfo) do
+		nSp = nSp + 1
+	end
+	self.nMineSpecies = nSp
 	return true
 end
 

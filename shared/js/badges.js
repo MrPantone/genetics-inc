@@ -9,28 +9,41 @@ import { colourTag, partnerColourTag, youngColourTag, MORPH_ON, MORPH_OFF } from
 import { tx, txl } from './i18n.js';
 
 export const BADGE_CLASS = 'BL_marketBadge';
+
+// what the badge shows. BreedLab keeps these defaults; Genetics Inc. sets
+// them from its settings menu (06.12., MrPantone: "Anzeigen tweaken").
+//   market / storage: badges in that list; partner: the partner's name
+//   (and its habitat when place is on); seller: the selling zoo; colour:
+//   colour morphs and carriers; minScore: no badge below this %; good / ok:
+//   green from, orange from (%); size: font size in px
+export const badgeOpts = { market: true, storage: true, partner: true, place: true, seller: true, colour: true, minScore: 0, good: 75, ok: 60, size: 11 };
 export const ROW_SELECTOR = '.MarketAnimalListItem_root';
 
 // the badge of a listing with l.best = its best partner (see partnersFor)
 export function badgeFor(l) {
     if (l.best) {
         const s = Math.round(l.best.score);
-        const tone = s >= 75 ? '#589690' : (s >= 60 ? '#F09000' : '#725B4A');
+        const o = badgeOpts;
+        if (s < o.minScore) return { hide: true };
+        const tone = s >= o.good ? '#589690' : (s >= o.ok ? '#F09000' : '#725B4A');
         const old = fertileShare(l) < 0.25 ? tx(' | alt') : '';
         // 12.11. (MrPantone): the market has no family data, "Verwandtschaft ?" said
         // nothing; the seller zoo shows which offers may be siblings
-        const zoo = l.seller ? ` | ${l.seller}` : (isCash(l) ? ' | Frontier' : '');
+        const zoo = !o.seller ? '' : (l.seller ? ` | ${l.seller}` : (isCash(l) ? ' | Frontier' : ''));
         // 06.12. (MrPantone): where the partner lives (habitat or storage)
-        const pl = placeOf(l.best.m);
+        const pl = o.place ? placeOf(l.best.m) : '';
         const place = pl ? `, ${pl}` : '';
         // 06.12. (MrPantone): the partner's colours and the colour chance of the young
-        const pc = partnerColourTag(l.best.m);
-        return { text: txl`Zucht ${s}% - ${l.best.m.name}${pc}${place}${zoo}${old}${colourTag(l)}${youngColourTag(l, l.best.m)}`, tone };
+        const pc = o.colour ? partnerColourTag(l.best.m) : '';
+        const ct = o.colour ? colourTag(l) : '', yt = o.colour ? youngColourTag(l, l.best.m) : '';
+        if (!o.partner) return { text: txl`Zucht ${s}%${zoo}${old}${ct + yt}`, tone };
+        return { text: txl`Zucht ${s}% - ${l.best.m.name}${pc}${place}${zoo}${old}${ct}${yt}`, tone };
     }
     const vals = GENES.map(g => l.genes[g] ? geneValue(l.genes[g], g) : null).filter(v => v != null);
     if (!vals.length) return null;
     const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
-    return { text: `Gene avg ${avg}%${colourTag(l)}`, tone: '#546A8C' };
+    if (avg < badgeOpts.minScore) return { hide: true };
+    return { text: `Gene avg ${avg}%${badgeOpts.colour ? colourTag(l) : ''}`, tone: '#546A8C' };
 }
 
 // 06.12. (MrPantone: the badge vanished on hover): hovering a row turns the
@@ -126,12 +139,17 @@ export function decorate(listings, pick = badgeFor) {
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
         const l = listingOfRow(row, byName);
         let badge = row.querySelector('.' + BADGE_CLASS);
-        if (!l) {
+        const off = l && badgeOpts[l.source] === false;
+        if (!l || off) {
             if (badge) badge.remove();
             return;
         }
         const b = pick(l);
         if (!b) return;
+        if (b.hide) {
+            if (badge) badge.remove();
+            return;
+        }
         // The game positions its rows itself (virtualised list): never change
         // the row's own style (that broke the list once). The badge floats at
         // the top of the row, above the name column, as in the first version.
@@ -143,6 +161,8 @@ export function decorate(listings, pick = badgeFor) {
             row.appendChild(badge);
         }
         if (badge.dataset.t != b.text) { badge.dataset.t = b.text; fill(badge, b.text); }
+        const fs = `${badgeOpts.size || 11}px`;
+        if (badge.style.fontSize != fs) badge.style.fontSize = fs;
         badge.style.background = b.tone;
         badge.style.top = row.getBoundingClientRect().top - 3 < clipTop(row) ? '1px' : '-2px';
     });

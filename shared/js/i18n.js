@@ -88,6 +88,7 @@ const EN = {
     '{} Tiere kommen in einer Minute in die Gruppe.': '{0} animals join the group in a minute.',
     ' | alt': ' | old',
     'Zucht {}% - {}{}{}{}{}{}{}': 'Breeding {0}% - {1}{2}{3}{4}{5}{6}{7}',
+    'Zucht {}%{}{}{}': 'Breeding {0}%{1}{2}{3}',
     'Lager': 'storage',
     'BreedLab: dieses Angebot': 'BreedLab: this offer',
     'Filter: passt': 'Filter: match',

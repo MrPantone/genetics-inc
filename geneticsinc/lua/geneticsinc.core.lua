@@ -30,7 +30,7 @@ local tonumber  = global.tonumber
 
 local Core = module(...)
 
-Core.sVersion = "0.1.0"
+Core.sVersion = "0.2.0"
 Core.sBuild = "__BL_BUILD__"   -- replaced by tools/build_mod.sh (date + source hash)
 Core.bBooted = false
 
@@ -204,6 +204,7 @@ Core.WaitUntilReady = function(self)
 		self:_ShutdownProbe()
 	end
 	trace("overlay " .. self.sOverlayState .. ", probe " .. tostring(self.bProbeOk))
+	self:Log("UI files " .. (self.bProbeOk and "ready" or ("NOT ready (overlay " .. self.sOverlayState .. ")")))
 end
 
 Core._TryMap = function(self)
@@ -309,6 +310,10 @@ Core._Tick = function(self)
 	self.sTickState = bOk and tostring(Logic.sScanState) or ("scan failed: " .. tostring(sErr))
 	if not bOk then
 		trace(self.sTickState)
+		self:Log("Park scan failed: " .. tostring(sErr))
+	elseif Logic.nMine ~= self.nMineLogged then
+		self.nMineLogged = Logic.nMine
+		self:Log("Park scan: " .. tostring(Logic.nMine) .. " animals of " .. tostring(Logic.nMineSpecies) .. " species")
 	end
 end
 
@@ -320,6 +325,10 @@ Core._PatchDarwinWorld = function(self, DarwinWorld)
 		end
 		if bLive then
 			self.nLastScan = nil
+		end
+		if bLive ~= self.bLiveLogged then
+			self.bLiveLogged = bLive
+			self:Log(bLive and "Park opened" or "Park closed")
 		end
 	end
 	local function wrap(sName, bLive)
@@ -441,6 +450,7 @@ Core._TakeOverFrontend = function(self, oUI)
 	end
 	if self:_BreedLabActive() then
 		self.sFEState = "left to BreedLab"
+		self:Log("BreedLab is installed: it shows the badges, Genetics Inc. stays out of the way")
 		return
 	end
 	self:_TryMap()
@@ -451,6 +461,7 @@ Core._TakeOverFrontend = function(self, oUI)
 	oUI.sViewAddress = self.sModFrontend
 	self.oFEUI = oUI
 	self.sFEState = "took over " .. sAddress
+	self:Log("Trade hub page taken over")
 	local fnReady = function()
 		local bOk, sErr = pcall(self._OnFrontendReady, self, oUI)
 		if not bOk then
@@ -472,6 +483,8 @@ end
 
 -- argument counts must match the engine.trigger calls in geneticsinc.js
 Core._OnFrontendReady = function(self, oUI)
+	-- settings, log, status (shared with the park page)
+	self:_OnPageReady(oUI, "market")
 	-- park animals + species facts for the best match
 	listen(oUI, "GeneticsInc_FE_Mine", 1, function()
 		local Logic = logic()
@@ -489,12 +502,8 @@ Core._OnFrontendReady = function(self, oUI)
 	-- the offers the helper should look for (beacon pool), and the page's
 	-- 5 s beat: beacon rebuilt, mailbox read, colour genes to the page
 	local function beat()
-		local Logic = logic()
-		if Logic == nil then
-			return
-		end
-		local bOk, sColour = pcall(Logic.BeaconNow, Logic)
-		if bOk and sColour ~= nil and sColour ~= "" then
+		local sColour = self:_Beat()
+		if sColour ~= nil and sColour ~= "" then
 			self.nColourFE = (self.nColourFE or 0) + 1
 			if sColour ~= self.sColourFE or self.nColourFE >= 12 then
 				self.sColourFE = sColour
@@ -520,6 +529,9 @@ Core._OnFrontendReady = function(self, oUI)
 			return
 		end
 		local bOk, sColour = pcall(Logic.MailNow, Logic)
+		if bOk then
+			self:_NoteColour(sColour)
+		end
 		if bOk and sColour ~= nil and sColour ~= self.sColourFE then
 			self.sColourFE = sColour
 			self.nColourFE = 0
@@ -534,6 +546,406 @@ Core._OnFrontendReady = function(self, oUI)
 	end)
 	-- the next page asks for the colour genes again at once
 	self.sColourFE = nil
+end
+
+-----------------------------------------------------------------------
+-- the English log (MrPantone 06.12.): Lua and both pages write here; the
+-- settings menu shows it and can copy it. Times are the game's unscaled
+-- seconds; the page turns them into clock times.
+-----------------------------------------------------------------------
+Core.tLog = {}
+Core.nLogMax = 300
+
+Core.Log = function(self, sText)
+	sText = string.gsub(tostring(sText or ""), "[%c]", " ")
+	if sText == "" then
+		return
+	end
+	local tLast = self.tLog[#self.tLog]
+	if tLast and tLast.s == sText then
+		tLast.n = tLast.n + 1
+		tLast.t = now()
+		return
+	end
+	self.tLog[#self.tLog + 1] = { t = now(), s = string.sub(sText, 1, 400), n = 1 }
+	if #self.tLog > self.nLogMax then
+		table.remove(self.tLog, 1)
+	end
+end
+
+-- "NOW\t<seconds>" then one "<seconds>\t<text>" line per entry
+Core.LogText = function(self)
+	local tOut = { "NOW\t" .. string.format("%.1f", now()) }
+	for _, e in ipairs(self.tLog) do
+		tOut[#tOut + 1] = string.format("%.1f", e.t) .. "\t" .. e.s .. (e.n > 1 and (" (x" .. e.n .. ")") or "")
+	end
+	return table.concat(tOut, "\n")
+end
+
+-----------------------------------------------------------------------
+-- settings that outlast the game (as BreedLab): the game's UI keeps
+-- localStorage in memory only, so the settings menu's JSON goes into the
+-- game's player save, our own "GeneticsInc" entry only (GetData / SetData,
+-- the way Mike's QoL Toolbox and BreedLab keep theirs). Nothing else in
+-- that save is touched, nothing goes into park or online saves.
+-----------------------------------------------------------------------
+Core.sStoreRoot = "GeneticsInc"
+Core.nStoreChunk = 4000
+Core.nStoreCap = 16000
+Core.sStoreLast = "not used yet"
+Core.sSettings = nil
+
+Core._Player = function(self)
+	local bOk, tPlayer = pcall(function()
+		local GDB = global.package.loaded["database.gamedatabase"] or global.require("Database.GameDatabase")
+		local nKey = GDB.GetPlayerKey(api.player.GetGameOwner())
+		if nKey == nil or nKey == 0 then
+			return nil
+		end
+		return GDB.GetPlayer(nKey)
+	end)
+	if bOk and type(tPlayer) == "table" and type(tPlayer.GetData) == "function" and type(tPlayer.SetData) == "function" then
+		return tPlayer
+	end
+	return nil
+end
+
+local function validStoreText(s)
+	return type(s) == "string" and string.sub(s, 1, 1) == "{" and not string.find(s, "[^\32-\126]")
+end
+
+Core.StoreRead = function(self)
+	local tPlayer = self:_Player()
+	if tPlayer == nil then
+		self.sStoreLast = "read: no player profile"
+		return "", "noplayer"
+	end
+	local bOk, t = pcall(tPlayer.GetData, tPlayer, self.sStoreRoot)
+	if not bOk or t == nil then
+		self.sStoreLast = "read: nothing kept yet"
+		return "", "ok"
+	end
+	local n = type(t) == "table" and tonumber(t.N) or nil
+	local tParts = {}
+	if n ~= nil and n >= 1 and n <= 10 then
+		for i = 1, n do
+			local s = t["P" .. i]
+			if type(s) ~= "string" then
+				break
+			end
+			tParts[i] = s
+		end
+	end
+	local sText = table.concat(tParts)
+	if n == nil or #tParts ~= n or not validStoreText(sText) then
+		self.sStoreLast = "read: unreadable entry"
+		return "", "unreadable"
+	end
+	self.sStoreLast = "read " .. #sText .. " chars"
+	return sText, "ok"
+end
+
+Core.StoreWrite = function(self, sText)
+	local sResult
+	if not validStoreText(sText) then
+		sResult = "bad"
+	elseif #sText > self.nStoreCap then
+		sResult = "toobig"
+	else
+		local tPlayer = self:_Player()
+		if tPlayer == nil then
+			sResult = "noplayer"
+		else
+			local nParts = math.max(1, math.ceil(#sText / self.nStoreChunk))
+			local tEntry = { V = "1", N = tostring(math.floor(nParts)) }
+			for i = 1, nParts do
+				tEntry["P" .. i] = string.sub(sText, (i - 1) * self.nStoreChunk + 1, i * self.nStoreChunk)
+			end
+			if not pcall(tPlayer.SetData, tPlayer, tEntry, self.sStoreRoot) then
+				sResult = "failed"
+			elseif pcall(function() api.save.RequestSaveMainPlayer() end) then
+				sResult = "saved"
+			else
+				sResult = "kept"
+			end
+		end
+	end
+	self.sStoreLast = "write " .. (type(sText) == "string" and #sText or 0) .. " chars: " .. sResult
+	return sResult
+end
+
+-- the settings JSON for a page: the kept one, read once per game start
+Core.Settings = function(self)
+	if self.sSettings == nil then
+		local bOk, sText, sStatus = pcall(self.StoreRead, self)
+		if bOk and sStatus ~= "noplayer" then
+			self.sSettings = sText or ""
+			self:Log("Settings " .. (sText ~= "" and "loaded" or "not saved yet, using defaults"))
+		end
+		return bOk and sText or ""
+	end
+	return self.sSettings
+end
+
+-- fork of BreedLab's: tries the clipboard calls the game's own scripts use
+Core.CopyToClipboard = function(self, sText)
+	sText = tostring(sText or "")
+	local tTries = {
+		{ "input", "CopyToClipboard" }, { "input", "SetClipboardText" },
+		{ "ui2", "CopyToClipboard" }, { "ui", "CopyToClipboard" },
+		{ "platform", "CopyToClipboard" }, { "game", "CopyToClipboard" },
+	}
+	for _, t in ipairs(tTries) do
+		local bOk = pcall(function()
+			local oAPI = api[t[1]]
+			local fn = oAPI and oAPI[t[2]]
+			if type(fn) ~= "function" then
+				error("missing")
+			end
+			fn(sText)
+		end)
+		if bOk then
+			return "api." .. t[1] .. "." .. t[2]
+		end
+	end
+	return "none"
+end
+
+-----------------------------------------------------------------------
+-- the park page (HUD.html): Genetics Inc.'s button with the settings menu
+-- and log, and colour marks in the game's park animal list. The game's
+-- HUD.html is swapped for GeneticsIncHUD.html (the game's HUDApp.js plus
+-- js/mods/geneticsinc/park.js); a page of the shared HUD registry of
+-- PZ2Essentials-style mods is joined instead. With BreedLab working,
+-- Genetics Inc. stays out of the park too.
+-----------------------------------------------------------------------
+Core.sHUDPage = "coui://UIGameface/HUD.html"
+Core.sModHUD = "coui://UIGameface/GeneticsIncHUD.html"
+Core.oHUDUI = nil
+Core.sHUDState = "not seen"
+Core.tSharedScripts = { HUD = { "/js/mods/geneticsinc/park.js" } }
+Core.tSharedUIs = global.setmetatable({}, { __mode = "k" })
+
+local function sendTo(oUI, sEvent, ...)
+	if oUI == nil then
+		return false
+	end
+	local tArgs = table.pack(...)
+	return (pcall(function()
+		oUI:TriggerEventAtNextAdvance(sEvent, table.unpack(tArgs, 1, tArgs.n))
+	end))
+end
+
+Core._PatchHUDUI = function(self, HUDUI)
+	local fnLoad = HUDUI.Load
+	if type(fnLoad) ~= "function" then
+		self.sHUDState = "no Load to wrap"
+		return
+	end
+	HUDUI.Load = function(oUI, ...)
+		local bOk, sErr = pcall(self._TakeOverHUD, self, oUI)
+		if not bOk then
+			self.sHUDState = "take-over failed: " .. tostring(sErr)
+			self:Log("Park page: " .. self.sHUDState)
+		end
+		return fnLoad(oUI, ...)
+	end
+	local fnShutdown = HUDUI.Shutdown
+	if type(fnShutdown) == "function" then
+		HUDUI.Shutdown = function(oUI, ...)
+			if self.oHUDUI == oUI then
+				self.oHUDUI = nil
+			end
+			return fnShutdown(oUI, ...)
+		end
+	end
+end
+
+Core._SharedRegistry = function(self)
+	local R = global.rawget(global, "PZ2HUDMods")
+	if type(R) ~= "table" or R.nVersion ~= 2 then
+		R = { nVersion = 2, tMods = {}, tPages = {}, tWrapped = global.setmetatable({}, { __mode = "k" }), tUIs = {} }
+		global.rawset(global, "PZ2HUDMods", R)
+	end
+	return R
+end
+
+Core._JoinShared = function(self)
+	local R = self:_SharedRegistry()
+	if self.tSharedEntry == nil then
+		self.tSharedEntry = {
+			tScripts = self.tSharedScripts,
+			IsReady = function()
+				return self.sOverlayState == "mapped" and self.bProbeOk and not self:_BreedLabActive()
+			end,
+			OnReady = function(sView, oUI)
+				if sView ~= "HUD" or not self.tSharedUIs[oUI] then
+					return
+				end
+				local bOk, sErr = pcall(self._OnPageReady, self, oUI, "park")
+				if not bOk then
+					trace("park page ready failed: " .. tostring(sErr))
+				end
+			end,
+		}
+	end
+	R.tMods["GeneticsInc"] = self.tSharedEntry
+	return R
+end
+
+Core._TakeOverHUD = function(self, oUI)
+	local sAddress = type(oUI) == "table" and oUI.sViewAddress or nil
+	if self:_BreedLabActive() then
+		self.sHUDState = "left to BreedLab"
+		return
+	end
+	local R = self:_JoinShared()
+	if R.tPages[sAddress] == "HUD" and R.tWrapped[oUI] then
+		self:_TryMap()
+		if self.sOverlayState == "mapped" and self.bProbeOk then
+			self.tSharedUIs[oUI] = true
+			self.oHUDUI = oUI
+			self.sHUDState = "joined " .. tostring(sAddress)
+			self:Log("Park page: joined the shared HUD of other mods")
+		end
+		return
+	end
+	if sAddress ~= self.sHUDPage then
+		if sAddress ~= nil and string.find(tostring(sAddress), "HUD", 1, true) then
+			self.sHUDState = "left " .. tostring(sAddress) .. " (another mod's page)"
+			self:Log("Park page: another mod replaced the park page (" .. tostring(sAddress) .. "), no Genetics Inc. button in the park")
+		end
+		return
+	end
+	self:_TryMap()
+	if self.sOverlayState ~= "mapped" or not self.bProbeOk then
+		self.sHUDState = "left (overlay " .. self.sOverlayState .. ", probe " .. tostring(self.bProbeOk) .. ")"
+		self:Log("Park page: not taken over (" .. self.sHUDState .. ")")
+		return
+	end
+	oUI.sViewAddress = self.sModHUD
+	self.oHUDUI = oUI
+	self.sHUDState = "took over " .. sAddress
+	local fnReady = function()
+		local bOk, sErr = pcall(self._OnPageReady, self, oUI, "park")
+		if not bOk then
+			trace("park page ready failed: " .. tostring(sErr))
+		end
+	end
+	if type(oUI.tOnReadyCallbacks) == "table" then
+		table.insert(oUI.tOnReadyCallbacks, fnReady)
+	elseif type(oUI.tInitSettings) == "table" then
+		local fnOld = oUI.tInitSettings.fnOnReadyCallback
+		oUI.tInitSettings.fnOnReadyCallback = function(...)
+			fnReady()
+			if fnOld then
+				return fnOld(...)
+			end
+		end
+	end
+end
+
+-- state for the settings menu's status part (JSON, no game calls)
+Core.StatusJSON = function(self, sWhere)
+	local Logic = logic()
+	local nColour = 0
+	for _ in string.gmatch(Logic and Logic.sColourGenes or "", "[^\n]+") do
+		nColour = nColour + 1
+	end
+	local nAge = (self.nColourAt ~= nil) and math.floor(now() - self.nColourAt) or -1
+	local toJSON = Logic and Logic._toJSON
+	local t = {
+		version = self.sVersion, build = self.sBuild, page = sWhere,
+		park = tostring(self.sTickState), parkAnimals = Logic and Logic.nMine or 0, parkSpecies = Logic and Logic.nMineSpecies or 0,
+		beacon = tostring(Logic and Logic.sBeaconState), mailbox = tostring(Logic and Logic.sMailboxState),
+		colourGenes = nColour, colourAge = nAge, hud = self.sHUDState, market = self.sFEState, store = self.sStoreLast,
+	}
+	return toJSON and toJSON(t) or "{}"
+end
+
+-- page events both pages share (argument counts must match park.js / geneticsinc.js)
+Core._OnPageReady = function(self, oUI, sWhere)
+	self:Log((sWhere == "park" and "Park page" or "Trade hub page") .. " ready")
+	listen(oUI, "GeneticsInc_UI_Hello", 1, function()
+		sendTo(oUI, "GeneticsInc_UI_Settings", self:Settings())
+	end)
+	listen(oUI, "GeneticsInc_UI_SetSettings", 1, function(sJSON)
+		sJSON = tostring(sJSON or "")
+		local sResult = self:StoreWrite(sJSON)
+		if sResult == "saved" or sResult == "kept" then
+			self.sSettings = sJSON
+		end
+		self:Log("Settings " .. sResult)
+		-- the other page takes them over at once
+		for _, o in ipairs({ self.oHUDUI, self.oFEUI }) do
+			if o ~= nil and o ~= oUI then
+				sendTo(o, "GeneticsInc_UI_Settings", sJSON)
+			end
+		end
+	end)
+	listen(oUI, "GeneticsInc_UI_Log", 1, function(sText)
+		self:Log(sText)
+	end)
+	listen(oUI, "GeneticsInc_UI_GetLog", 1, function()
+		sendTo(oUI, "GeneticsInc_UI_LogData", self:LogText())
+	end)
+	listen(oUI, "GeneticsInc_UI_Copy", 1, function(sText)
+		local bOk, sHow = pcall(self.CopyToClipboard, self, sText)
+		sendTo(oUI, "GeneticsInc_UI_Copied", bOk and sHow or "none")
+	end)
+	listen(oUI, "GeneticsInc_UI_Status", 1, function()
+		local bOk, s = pcall(self.StatusJSON, self, sWhere)
+		sendTo(oUI, "GeneticsInc_UI_StatusData", bOk and s or "{}")
+	end)
+	if sWhere ~= "park" then
+		return
+	end
+	-- the park page: own animals and colour genes for the park list marks
+	listen(oUI, "GeneticsInc_UI_Mine", 1, function()
+		local Logic = logic()
+		local bM, sText = pcall(function() return Logic and Logic:MineText() or "" end)
+		sendTo(oUI, "GeneticsInc_UI_MineData", bM and sText or "")
+	end)
+	listen(oUI, "GeneticsInc_UI_Beat", 1, function()
+		local sColour = self:_Beat()
+		if sColour ~= nil and sColour ~= "" and sColour ~= self.sColourHUD then
+			self.sColourHUD = sColour
+			sendTo(oUI, "GeneticsInc_UI_ColourGenes", sColour)
+		end
+	end)
+	self.sColourHUD = nil
+end
+
+-- beacon rebuilt, mailbox read; returns the colour genes text (or nil)
+Core._Beat = function(self)
+	local Logic = logic()
+	if Logic == nil then
+		return nil
+	end
+	local bOk, sColour = pcall(Logic.BeaconNow, Logic)
+	if not bOk then
+		return nil
+	end
+	local sMail = tostring(Logic.sMailboxState)
+	if sMail ~= self.sMailLogged then
+		self.sMailLogged = sMail
+		self:Log("Helper mailbox: " .. sMail)
+	end
+	self:_NoteColour(sColour)
+	return sColour
+end
+
+-- log + status when the helper sent new colour genes
+Core._NoteColour = function(self, sColour)
+	if sColour ~= nil and sColour ~= "" and sColour ~= self.sColourLogged then
+		self.sColourLogged = sColour
+		self.nColourAt = now()
+		local n = 0
+		for _ in string.gmatch(sColour, "[^\n]+") do
+			n = n + 1
+		end
+		self:Log("Colour genes from the helper: " .. n .. " animals")
+	end
 end
 
 -----------------------------------------------------------------------
@@ -552,10 +964,12 @@ Core.Boot = function(self)
 	if not bOk then
 		trace("logic failed to init: " .. tostring(sErr))
 	end
+	self:AddModulePatch("UI.Controllers.HUDUI", function(t) self:_PatchHUDUI(t) end)
 	self:AddModulePatch("UI.Controllers.FrontendUI", function(t) self:_PatchFrontendUI(t) end)
 	self:AddModulePatch("UI2.ViewWrapper", function(t) self:_PatchViewWrapper(t) end)
 	self:AddModulePatch("Game.GameScript", function(t) self:_PatchGameScript(t) end)
 	self:AddModulePatch("Worlds.DarwinWorld", function(t) self:_PatchDarwinWorld(t) end)
 	self:_LoadOverlay()
 	trace("booted v" .. self.sVersion)
+	self:Log("Genetics Inc. " .. self.sVersion .. " started (build " .. self.sBuild .. ")")
 end

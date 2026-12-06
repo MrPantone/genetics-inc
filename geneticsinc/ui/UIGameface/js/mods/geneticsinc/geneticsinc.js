@@ -17,6 +17,8 @@ import { setColourGenes, poolBeaconText } from './colour.js';
 import { decorate, rowSignature, BADGE_CLASS, ROW_SELECTOR } from './badges.js';
 
 const VERSION = '0.2.0';
+// settings menu + English log (06.12.)
+import { mountPanel, onSettings, settings, log } from './panel.js';
 const P = 'GeneticsInc';
 
 function send(name, ...args) {
@@ -34,8 +36,13 @@ let listings = [];
 const marketSeen = new Map();   // offers seen on any page this session (key: content)
 const storageSeen = new Map();  // storage animals seen
 
+let mineLogged = -1;
 engine.on(P + '_FE_MineData', text => {
     mine = parseMine(text);
+    if (mine.length != mineLogged) {
+        mineLogged = mine.length;
+        log(`Own animals for the best match: ${mine.length} in the park`);
+    }
     lastSig = '';
 });
 engine.on(P + '_FE_SpeciesInfo', text => {
@@ -85,10 +92,12 @@ async function scan() {
     const all = market.concat(storage);
     all.forEach(l => { l.where = l.source; });
     await requestFamily(all.map(l => l.id), t => send(P + '_FE_Family', t));
-    const pool = partnerPool(mine, storage);
+    // settings: partners from the park, storage or both
+    const pool = partnerPool(settings.pool == 'storage' ? [] : mine, settings.pool == 'park' ? [] : storage);
     for (const l of all) l.best = partnersFor(l, pool)[0];
     listings = all;
     decorateNow();
+    logPage(onStorageScreen() ? storagePage : market.filter(l => l.onPage), onStorageScreen() ? 'Animal Storage' : 'Market page');
     // the offers for the helper's colour search
     const species = s => String(s || '').replace(/^\[?Animal_/, '').replace(/\]$/, '');
     const entries = all.filter(x => GENES.some(g => x.genes[g])).map(x => {
@@ -101,6 +110,19 @@ async function scan() {
         lastPool = text;
         send(P + '_FE_PoolBeacon', text);
     }
+}
+
+// one English log line per new page of the list (not per refresh)
+let lastLogged = '';
+function logPage(page, what) {
+    if (!page.length) return;
+    const sig = what + page.map(listingKey).sort().join('|');
+    if (sig == lastLogged) return;
+    lastLogged = sig;
+    const rated = page.filter(l => l.best);
+    const top = rated.sort((a, b) => b.best.score - a.best.score)[0];
+    log(`${what}: ${page.length} animals, ${rated.length} with a partner in your zoo`
+        + (top ? `, best ${Math.round(top.best.score)}% (${top.name} with ${top.best.m.name})` : ''));
 }
 
 function decorateNow() {
@@ -158,6 +180,17 @@ function watchList() {
 if (!window.BreedLabMarketTest && !window.GeneticsIncLoaded) {
     window.GeneticsIncLoaded = VERSION;
     watchList();
+    // the logo button with the settings menu, while the market or storage is up
+    mountPanel({ where: 'market', shown: () => {
+        const root = document.querySelector('.AnimalMarketModule_root');
+        return !!root && root.offsetWidth > 0 && (onMarketScreen() || onStorageScreen());
+    } });
+    // a changed setting: badges again, partners again (pool choice)
+    onSettings(() => {
+        lastSig = '';
+        decorateNow();
+        scheduleScan();
+    });
     send(P + '_FE_Mine', 1);
     mineAt = Date.now();
     setInterval(() => {

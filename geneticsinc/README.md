@@ -1,4 +1,4 @@
-# Genetics Inc. for Planet Zoo 2 (version 0.1.0)
+# Genetics Inc. for Planet Zoo 2 (version 0.2.0)
 
 Breeding badges in the trade hub. Every animal in the Animal Market and in
 your Animal Storage gets a small badge:
