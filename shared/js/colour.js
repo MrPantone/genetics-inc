@@ -100,8 +100,38 @@ export const MORPH_ON = '\u0001', MORPH_OFF = '\u0002';
 // a market / storage row whose game morph field says plain colours
 const noVisibleMorph = l => l && typeof l.morph == 'string' && (l.source == 'market' || l.source == 'storage') && !morphName(l);
 
+// 06.12. (MrPantone: only real colour variants): which gene positions give a
+// visible variant, learned per species from market / storage rows where the
+// game shows a morph (the lowest double position is the one shown). Once a
+// species has learned positions, other positions are left out (shows and
+// carriers); before that everything is shown. Kept in localStorage.
+const REAL_KEY = 'BreedLab.colourLoci';
+let realLoci = null;
+const spKey = sp => String(sp || '').toLowerCase();
+function realMap() {
+    if (!realLoci) {
+        try { realLoci = JSON.parse(window.localStorage.getItem(REAL_KEY) || '{}') || {}; } catch (e) { realLoci = {}; }
+    }
+    return realLoci;
+}
+function learnLoci(l, c) {
+    if (!c || !c.shows.length || !morphName(l) || !(l.source == 'market' || l.source == 'storage')) return;
+    const n = Math.min(...c.shows), m = realMap(), k = spKey(l.species);
+    const arr = m[k] || [];
+    if (arr.includes(n)) return;
+    m[k] = arr.concat(n).sort();
+    try { window.localStorage.setItem(REAL_KEY, JSON.stringify(m)); } catch (e) { /* memory only */ }
+}
+function onlyReal(c, sp) {
+    const arr = c && realMap()[spKey(sp)];
+    if (!arr || !arr.length) return c;
+    return { shows: c.shows.filter(n => arr.includes(n)), carries: c.carries.filter(n => arr.includes(n)) };
+}
+
 export function colourTag(l) {
-    const c = colourOfListing(l);
+    const c0 = colourOfListing(l);
+    learnLoci(l, c0);
+    const c = onlyReal(c0, l.species);
     const vis = morphName(l);
     // 06.12. (MrPantone's cheetahs): AA at a position the species has no colour
     // variant for shows nothing; the game's own morph field (market and
@@ -119,7 +149,7 @@ export function colourTag(l) {
 // 06.12. (MrPantone): the partner's colours too (park animals since helper
 // 1.7, storage animals as before): " (Träger 2)" behind its name
 export function partnerColourTag(m) {
-    const c = m && m.genes ? colourOfListing(m) : null;
+    const c = m && m.genes ? onlyReal(colourOfListing(m), m.species) : null;
     if (!c) return '';
     if (c.shows.length) return txl` (zeigt Farbe ${c.shows.join(',')})`;
     return c.carries.length ? txl` (Träger ${c.carries.join(',')})` : '';
@@ -128,7 +158,7 @@ export function partnerColourTag(m) {
 // the best chance of a colour in the young of l and m (recessive: shows x
 // shows 100 %, shows x carrier 50 %, carrier x carrier 25 %), '' when none
 export function youngColourTag(l, m) {
-    let a = colourOfListing(l), b = m && m.genes ? colourOfListing(m) : null;
+    let a = onlyReal(colourOfListing(l), l.species), b = m && m.genes ? onlyReal(colourOfListing(m), m.species) : null;
     if (!a || !b) return '';
     // a double gene without a visible variant is no colour for the young
     if (noVisibleMorph(l)) a = { shows: [], carries: a.carries };
