@@ -53,13 +53,22 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.6.0"
+VERSION = "1.6.1"
 # 06.12. (MrPantone: read colour genes faster; zoo-auto-mover/pointer_scan.py):
 # a fixed pointer chain from the exe's static data reaches the animal table in
 # a few ms instead of a ~60 s search over all memory. It hit the table over 4
 # game starts in 2 zoos. A game update can break it: then the content search
 # below takes over as before (pointer_scan.py scan finds the new chain).
 TABLE_CHAIN = (0x3D09CC0, (0xC86, 0x40, 0x50, 0x0))
+# 06.12. 13:10 (MrPantone: main menu and mailbox still slow): in the main menu
+# the chain leads nowhere and the content search ran over all memory every
+# round (~55 s). Once the chain has worked for this game build (exe stamp kept
+# in hints.json) the helper just waits for it; the full search runs at most
+# every CHAIN_WAIT s, in case the chain broke. hints.json was never written
+# (save_hints had no caller), so after every helper restart the mailbox took a
+# full search (38 s); it is now saved every 10 min, when the mailbox is found
+# and when the game closes.
+CHAIN_WAIT = 600
 # 06.12. (MrPantone: colour reading as a tool of its own): one program for two
 # mods. The Gene Lab build (build_helper.bat genelab) writes flavour_build.py
 # with NAME = "GeneLab"; from source: --flavour GeneLab. Gene Lab's helper
@@ -224,6 +233,9 @@ class Helper:
         self.f = files
         self.table = None             # address of the animal table
         self.exe_base = 0             # PlanetZoo2.exe in memory (start of the pointer chain)
+        self.exe_stamp = 0            # its build (PE time stamp)
+        self.chain_ok = 0             # build on which the chain found the table (hints.json)
+        self.chain_miss = 0.0         # since when the chain finds nothing
         self.pool: dict[str, str] = {}  # 48 visible gene letters -> hidden gene (never changes)
         self.pool_scan = 0.0
         self.pool_cost = 0.0
@@ -268,6 +280,7 @@ class Helper:
             self.hot = [list(w) for w in h.get("hot", []) if len(w) == 3]
             self.beacon_hint = [int(x) for x in h.get("beacon", [])]
             self.mail_hint = [int(x) for x in h.get("mail", [])]
+            self.chain_ok = int(h.get("chain_ok", 0))
         except Exception:
             pass
         try:   # no double lines in the archive after a restart
@@ -282,6 +295,8 @@ class Helper:
         """Addresses are only valid for one game process."""
         self.table = None
         self.exe_base = 0
+        self.exe_stamp = 0
+        self.chain_miss = 0.0
         self.mail_addr = None
         self.mail_searched = 0.0
         self.last_text = ""
@@ -461,6 +476,8 @@ class Helper:
             if not self.exe_base:
                 import pymem.process
                 self.exe_base = pymem.process.module_from_name(handle, GAME).lpBaseOfDll
+                e = struct.unpack("<I", read(self.exe_base + 0x3C, 4))[0]
+                self.exe_stamp = struct.unpack("<I", read(self.exe_base + e + 8, 4))[0]
             a = self.exe_base + TABLE_CHAIN[0]
             for o in TABLE_CHAIN[1]:
                 p = read(a, 8)
@@ -477,10 +494,23 @@ class Helper:
     def build(self, read, handle) -> tuple[str, str]:
         regions = T.writable_regions(handle)
         animals = [] if GENELAB else self._chain_table(read, handle)
-        if animals:
+        if len(animals) >= 10:
+            self.chain_miss = 0.0
+            if self.chain_ok != self.exe_stamp:
+                self.chain_ok = self.exe_stamp
+                self.save_hints()
             if animals[0].address != self.table:
                 self.table = animals[0].address
                 say(f"animal table at {self.table:#x}: {len(animals)} animals (Zeigerkette)")
+        elif not GENELAB and self.exe_stamp and self.chain_ok == self.exe_stamp:
+            # the chain works on this build: no park loaded yet (main menu) -> wait
+            now = time.time()
+            if not self.chain_miss:
+                self.chain_miss = now
+            if now - self.chain_miss < CHAIN_WAIT:
+                raise NotReady("no park loaded yet (Zeigerkette wartet)")
+            self.chain_miss = now          # once every CHAIN_WAIT: full search, the chain may be broken
+            animals = []
         else:
             animals = T.read_table(read, self.table) if self.table else []
         if GENELAB:
@@ -633,6 +663,7 @@ class Helper:
                     return
                 self.mail_addr, _, self.mail_seq = found
                 self.mail_hint = ([self.mail_addr] + [a for a in self.mail_hint if a != self.mail_addr])[:4]
+                self.save_hints()
                 say(f"Mailbox gefunden ({how}, {time.time() - t0:.1f} s)")
             try:
                 self.mail_seq += 1
@@ -656,7 +687,8 @@ class Helper:
     def save_hints(self) -> None:
         try:
             with self.lock:
-                data = {"pid": self.pid, "hot": self.hot, "beacon": self.beacon_hint, "mail": self.mail_hint}
+                data = {"pid": self.pid, "hot": self.hot, "beacon": self.beacon_hint, "mail": self.mail_hint,
+                        "chain_ok": self.chain_ok}
             self.f.hints.write_text(json.dumps(data), encoding="ascii")
         except Exception:
             pass
@@ -692,6 +724,7 @@ class Helper:
             f"Farbgene bekannt: {st['cov'] or '-'}")
         self.stats.update(t0=time.time(), peeks=0, ticks=0, tick_s=0.0, quick_s=0.0, quick_n=0, quick_found=0,
                           full_s=0.0, full_n=0, full_found=0)
+        self.save_hints()
 
     def tick(self, pm, read) -> None:
         t_tick = time.time()
@@ -781,6 +814,7 @@ def run() -> None:
                     say(f"error: {exc.__class__.__name__}: {exc}")
                     time.sleep(NOT_READY)
         helper.report(force=True)
+        helper.save_hints()
         say(f"{GAME} closed - waiting for the next start")
         try:
             pm.close_process()
