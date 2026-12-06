@@ -142,9 +142,12 @@ function scheduleScan() {
     if (sig == lastSig) return;
     lastSig = sig;
     if (scanTimer) return;
-    scanTimer = setTimeout(async () => {
+    // 06.12. (MrPantone: badges faster after turning a page): 600 -> 150 ms;
+    // a scan still running is waited for (the new rows were lost before)
+    const fire = async () => {
+        if (scanning) { scanTimer = setTimeout(fire, 150); return; }
         scanTimer = null;
-        if (scanning || !document.querySelector(ROW_SELECTOR)) return;
+        if (!document.querySelector(ROW_SELECTOR)) return;
         scanning = true;
         try {
             await scan();
@@ -155,7 +158,8 @@ function scheduleScan() {
         finally {
             scanning = false;
         }
-    }, 600);
+    };
+    scanTimer = setTimeout(fire, 150);
 }
 
 function watchList() {
