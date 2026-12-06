@@ -45,8 +45,10 @@ export function markParkList(mine, colourOf = colourOfListing) {
             if (!cell.style.position) cell.style.position = 'relative';
             tag = document.createElement('div');
             tag.className = PARK_MARK;
-            tag.style.cssText = 'position:absolute;top:-2px;right:2px;z-index:5;padding:0 6px;border-radius:8px;'
-                + 'font-size:10px;font-weight:bold;color:#fff;pointer-events:none;white-space:nowrap;';
+            // 06.12. (MrPantone): at top:-2px the cell's edge cut the pill off; it
+            // now sits inside the cell's top edge, one pixel smaller
+            tag.style.cssText = 'position:absolute;top:1px;right:2px;z-index:5;padding:0 5px;border-radius:6px;'
+                + 'font-size:9px;line-height:10px;font-weight:bold;color:#fff;pointer-events:none;white-space:nowrap;';
             cell.appendChild(tag);
         }
         if (tag.textContent != text) tag.textContent = text;
