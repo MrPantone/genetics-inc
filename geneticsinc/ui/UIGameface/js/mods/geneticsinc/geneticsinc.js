@@ -14,7 +14,7 @@ import { MARKET_LIST, STORAGE_LIST, STORAGE_DATA, listingKey, readRows, parseMin
 import { val } from './gameui.js';
 import { setSpeciesFacts, noteListName, requestFamily, takeFamilyData, famOf, partnerPool, partnersFor } from './bestmatch.js';
 import { setColourGenes, poolBeaconText } from './colour.js';
-import { decorate, rowSignature, BADGE_CLASS, ROW_SELECTOR } from './badges.js';
+import { decorate, rowSignature, BADGE_CLASS, ROW_SELECTOR, isOurNode } from './badges.js';
 
 const VERSION = '0.2.0';
 // settings menu + English log (06.12.)
@@ -172,7 +172,7 @@ function watchList() {
         setInterval(onChange, 2000);
         return;
     }
-    const ours = n => n && n.classList && (n.classList.contains(BADGE_CLASS));
+    const ours = n => isOurNode(n);
     new MutationObserver(muts => {
         // our own badges never trigger a rescan
         if (muts.every(m => ours(m.target) || [...m.addedNodes, ...m.removedNodes].every(ours))) return;

@@ -81,6 +81,16 @@ function refreshRow(row) {
 // it; this animal x partner -> young. Hovered or selected rows add the
 // legend words and the variants' names. Plain divs with inline styles.
 export const COLOUR_CLASS = 'BL_colourBadge';
+// 06.12. (MrPantone: the market page froze): our own nodes, for the pages'
+// MutationObservers: the breeding badge, the colour badge and everything in
+// it (chips, legend words). Before, colour badge changes counted as list
+// changes and set off the next decorate.
+export function isOurNode(n) {
+    for (let i = 0; n && i < 4; i++, n = n.parentElement) {
+        if (n.classList && (n.classList.contains(BADGE_CLASS) || n.classList.contains(COLOUR_CLASS))) return true;
+    }
+    return false;
+}
 const CHIP = 15;
 // rim colours of the game's rows (read from screenshots): plain, hovered, selected
 const THEMES = {
