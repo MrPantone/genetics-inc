@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.7.1"
+VERSION = "1.7.2"
 # 06.12. (MrPantone: read colour genes faster; zoo-auto-mover/pointer_scan.py):
 # a fixed pointer chain from the exe's static data reaches the animal table in
 # a few ms instead of a ~60 s search over all memory. It hit the table over 4
@@ -136,6 +136,7 @@ BEACON_HINTS = 16
 # the refresh keeps a fixed EVERY period; the mailbox is looked for near its
 # last address first; a "Bilanz" line every STATS_EVERY seconds.
 QUICK_RETRY = 120
+QUICK_PIECE = 8 * 1024 * 1024
 MAIL_PAD = 64 * 1024 * 1024
 STATS_EVERY = 600
 # 18.11. 14:13 (MrPantone: market colours sooner, above all the live page while
@@ -392,12 +393,12 @@ class Helper:
         self.hot = sorted((w for w in self.hot if now - w[2] < HOT_KEEP), key=lambda w: -w[2])[:HOT_MAX]
         return n
 
-    def _hot_regions(self, regions) -> list[tuple[int, int]]:
+    def _hot_regions(self, regions, newest_first: bool = False) -> list[tuple[int, int]]:
         """The remembered windows, cut to the regions that still exist."""
         import bisect
         bases = [b for b, _ in regions]
         out = []
-        for lo, hi, _ in sorted(self.hot):
+        for lo, hi, _ in (sorted(self.hot, key=lambda w: -w[2]) if newest_first else sorted(self.hot)):
             j = max(0, bisect.bisect_right(bases, lo) - 1)
             while j < len(regions) and regions[j][0] < hi:
                 rb, rs = regions[j]
@@ -406,6 +407,33 @@ class Helper:
                     out.append((a, b - a))
                 j += 1
         return out
+
+    def _quick_search(self, read, regions, quick) -> dict:
+        """06.12. 14:30 (MrPantone: faster still): the windows had grown to 400 MB
+        and every quick search read all of them (6-8 s per market page). Now
+        the window with the newest hit comes first, each window from its
+        middle outwards in QUICK_PIECE steps, and the search stops as soon as
+        every animal of the page is found."""
+        pats = B.gene_patterns([p for _, p in quick])
+        raw = {k: [] for k in pats}
+        left = set(range(len(quick)))
+        for a, size in self._hot_regions(regions, newest_first=True):
+            mid = a + size // 2
+            pieces = []
+            for k in range(0, size // QUICK_PIECE + 1):
+                for lo in ((mid + k * QUICK_PIECE,) if k == 0 else (mid + k * QUICK_PIECE, mid - k * QUICK_PIECE)):
+                    lo2, hi2 = max(a, lo), min(a + size, lo + QUICK_PIECE)
+                    if hi2 - lo2 > 24:
+                        pieces.append((lo2, hi2 - lo2 + 0x60 if hi2 + 0x60 <= a + size else hi2 - lo2))
+            for piece in pieces:
+                want = {k: v for k, v in pats.items() if (k[0] if isinstance(k, tuple) else k) in left}
+                for k, hits in B.find_gene_records(read, [piece], want).items():
+                    raw[k].extend(h for h in hits if h not in raw[k])
+                    if hits:
+                        left.discard(k[0] if isinstance(k, tuple) else k)
+                if not left:
+                    return raw
+        return raw
 
     def _beacon(self, read, handle, regions):
         """Regions of earlier finds first (only a newer beacon counts there:
@@ -626,7 +654,7 @@ class Helper:
             wins = self._hot_regions(regions)
             if wins:
                 t0 = time.time()
-                raw = B.find_gene_records(read, wins, B.gene_patterns([p for _, p in quick]))
+                raw = self._quick_search(read, regions, quick)
                 with self.lock:
                     found_q = self._take_hits(raw, quick, regions)
                 n_q = len(quick)
