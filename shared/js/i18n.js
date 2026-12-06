@@ -293,6 +293,8 @@ const EN = {
     'Markt wird im Hintergrund gelesen...': 'Reading the market in the background...',
     // colour badge (06.12., variant 6)
     'Tier {}': 'Animal {0}',
+    'Schwarm: {} Tiere': 'Shoal: {0} animals',
+    'Schwarm': 'Shoal',
     'zeigt': 'shows',
     'trägt': 'carries',
     'Junge': 'Young',

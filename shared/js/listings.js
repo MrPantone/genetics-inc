@@ -85,6 +85,10 @@ export async function readRows(path = MARKET_LIST, sSource = 'market') {
             origin: String(val(ctx, 'source') || ''),
             listed: sSource == 'storage' ? Number(val(ctx, 'auctionTimerSeconds')) > 0 : false,
             source: sSource,
+            // 06.12. (MrPantone: shoals showed "Gene avg 0%"): a shoal offer has
+            // no single animal's genes; the game's info panel shows its size
+            isShoal: [true, 1, 'true'].includes(val(ctx, 'isShoal')),
+            shoalSize: Number(val(ctx, 'numberOfIndividuals')) || 0,
             genes,
         });
     }

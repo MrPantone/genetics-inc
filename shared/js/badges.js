@@ -21,6 +21,8 @@ export const ROW_SELECTOR = '.MarketAnimalListItem_root';
 
 // the badge of a listing with l.best = its best partner (see partnersFor)
 export function badgeFor(l) {
+    // 06.12. (MrPantone): a shoal has no genes worth an average, its size instead
+    if (l.isShoal) return { text: l.shoalSize ? txl`Schwarm: ${l.shoalSize} Tiere` : tx('Schwarm'), tone: '#546A8C' };
     if (l.best) {
         const s = Math.round(l.best.score);
         const o = badgeOpts;
@@ -227,6 +229,8 @@ export function listingOfRow(row, byName) {
         }
     };
     walk(row);
+    // shoals (no gene cells): the price tells two shoals of the same name apart
+    if (cands[0].isShoal) return cands.find(x => x.isShoal && x.priceNum != null && nums.includes(x.priceNum)) || cands[0];
     // a row that shows no gene percentages (other list layout): old rule
     if (nums.filter(v => v <= 100).length < 4) return cands[0];
     let known = 0;
