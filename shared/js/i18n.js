@@ -89,6 +89,8 @@ const EN = {
     ' | alt': ' | old',
     'Zucht {}% - {}{}{}{}{}{}{}': 'Breeding {0}% - {1}{2}{3}{4}{5}{6}{7}',
     'Zucht {}%{}{}{}': 'Breeding {0}%{1}{2}{3}',
+    'Zucht {}% - {}{}{}{}': 'Breeding {0}% - {1}{2}{3}{4}',
+    'Zucht {}%{}{}': 'Breeding {0}%{1}{2}',
     'Lager': 'storage',
     'BreedLab: dieses Angebot': 'BreedLab: this offer',
     'Filter: passt': 'Filter: match',
