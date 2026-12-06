@@ -252,6 +252,17 @@ function clipTop(row) {
     return -1e9;
 }
 
+// -2px, or 1px for a row right below the list's clipped top edge; keeps
+// the current value while the row or list has no layout yet
+function badgeTop(row, badge) {
+    const r = row.getBoundingClientRect();
+    const keep = badge.style.top || '-2px';
+    if (!(r.height > 0)) return keep;
+    const c = clipTop(row);
+    if (c <= -1e9) return '-2px';
+    return r.top - 3 < c ? '1px' : '-2px';
+}
+
 // the listing a row of the game's list shows, or null
 // names repeat across species (a hyena and a penguin both called Bogosi):
 // the row must also show the listing's species, and come from the same
@@ -346,11 +357,20 @@ export function decorate(listings, pick = badgeFor) {
             badge.className = BADGE_CLASS;
             row.appendChild(badge);
         }
+        // 06.12. (MrPantone: badges jumped ~2 px up after a while, the top badge
+        // sometimes stayed empty): the top is set BEFORE the text, only from a
+        // laid-out row (before that every row read as 'at the edge' and got
+        // 1px, later -2px), and a changed top repaints text and colour badge
+        // (the game's UI engine kept the clipped, empty paint otherwise)
+        const top = badgeTop(row, badge);
+        let moved = false;
+        if (badge.style.top != top) { badge.style.top = top; moved = true; }
         if (badge.dataset.t != b.text) { badge.dataset.t = b.text; fill(badge, b.text); }
+        else if (moved) { badge.textContent = ''; showLong(badge, false); }
+        if (moved) { const cb = row.querySelector('.' + COLOUR_CLASS); if (cb) cb.dataset.k = ''; }
         const fs = `${badgeOpts.size || 11}px`;
         if (badge.style.fontSize != fs) badge.style.fontSize = fs;
         badge.style.background = b.tone;
-        badge.style.top = row.getBoundingClientRect().top - 3 < clipTop(row) ? '1px' : '-2px';
         badge._colour = b.colour || null;
         refreshRow(row);
     });
