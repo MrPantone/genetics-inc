@@ -172,4 +172,8 @@ if (!window.BreedLabMarketTest && !window.GeneticsIncLoaded) {
             send(P + '_FE_Mine', 1);
         }
     }, 5000);
+    // 06.12. (MrPantone): colours found by the helper reach the badges within ~0.5 s
+    setInterval(() => {
+        if (onMarketScreen() || onStorageScreen()) send(P + '_FE_MailPeek', 1);
+    }, 500);
 }

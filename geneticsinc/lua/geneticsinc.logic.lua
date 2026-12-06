@@ -180,11 +180,18 @@ Logic.BeaconNow = function(self)
 	if not bOk then
 		self.sBeaconState = "error: " .. tostring(sErr)
 	end
+	self:MailNow()
+	return self.sColourGenes
+end
+
+-- 06.12. (MrPantone: colours into the badge sooner): the page asks every 0.5 s; ReadMailbox looks only at the header and returns nil until the helper wrote a new SEQ; returns the colour genes only when new
+Logic.MailNow = function(self)
 	local bM, tMail = pcall(self.ReadMailbox, self)
 	if bM and tMail and tMail.colourgenes and tMail.colourgenes ~= "" then
 		self.sColourGenes = tMail.colourgenes
+		return self.sColourGenes
 	elseif not bM then
 		self.sMailboxState = "error: " .. tostring(tMail)
 	end
-	return self.sColourGenes
+	return nil
 end

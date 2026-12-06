@@ -513,6 +513,19 @@ Core._OnFrontendReady = function(self, oUI)
 	listen(oUI, "GeneticsInc_FE_BeaconTick", 1, function()
 		beat()
 	end)
+	-- 06.12.: the mailbox alone, every 0.5 s (cheap: header only until a new SEQ)
+	listen(oUI, "GeneticsInc_FE_MailPeek", 1, function()
+		local Logic = logic()
+		if Logic == nil or Logic.MailNow == nil then
+			return
+		end
+		local bOk, sColour = pcall(Logic.MailNow, Logic)
+		if bOk and sColour ~= nil and sColour ~= self.sColourFE then
+			self.sColourFE = sColour
+			self.nColourFE = 0
+			self:SendToFE("GeneticsInc_FE_ColourGenes", sColour)
+		end
+	end)
 	-- the page's status line (no game calls)
 	listen(oUI, "GeneticsInc_FE_Status", 1, function()
 		local Logic = logic()
