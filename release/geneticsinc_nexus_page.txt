@@ -1,11 +1,11 @@
 === TITLE ===
-Genetics Inc. - Best Breeding Partner and Colour Carriers in the Market
+Genetics Inc. - DNA Testing Lab for Colour Genes and Breeding Partners
 
 === VERSION ===
 0.2.0  (optional file: Genetics Inc. Helper 1.8.5)
 
 === BRIEF OVERVIEW (Nexus "summary", max 350 characters) ===
-Every animal in the Animal Market and in your Animal Storage gets a badge: the breeding score with the best partner in your zoo, who that partner is and where it lives, and its colour morphs. The optional helper also reveals hidden colour carriers. Read-only: it never buys, sells or moves anything.
+Genetics Inc. is your zoo's DNA testing lab. Test animals in your park, your storage and the Animal Market for colour genes and see which ones carry a colour morph hidden. Every market offer also gets a breeding score with the best partner in your zoo. Read-only: it never buys, sells or moves anything.
 
 === FILES ===
 Main file:     GeneticsInc-0.2.0.zip          "Genetics Inc."  (the mod)
@@ -18,9 +18,11 @@ AI-assisted: yes (source and commit history on GitHub, link below)
 
 === DESCRIPTION (paste into the BBCode editor) ===
 [center][size=6][b]Genetics Inc.[/b][/size]
-[size=4][i]The best breeding partner for every animal in the market[/i][/size][/center]
+[size=4][i]Your zoo's DNA testing lab[/i][/size][/center]
 
-Scrolling through the Animal Market and comparing gene bars by hand is slow, and the colour genes are not shown at all. [b]Genetics Inc.[/b] puts one small badge on every offer in the [b]Animal Market[/b] and on every animal in your [b]Animal Storage[/b]:
+The game shows you an animal's colour only when it is visible. Which animals [b]carry[/b] a white, black or golden morph hidden in their genes stays a mystery, and so does the question which market offer would breed best with your animals.
+
+[b]Genetics Inc.[/b] is the DNA testing lab for your zoo. It tests your [b]park animals[/b], your [b]storage[/b] and the offers in the [b]Animal Market[/b] for their colour genes, and it puts a small lab result on every market and storage animal:
 
 [code]Breeding 82% - Dahiru, Aquarium 2   (2)(6) x (2)(6) -> (2) 25 %[/code]
 
@@ -39,8 +41,8 @@ A small logo button at the top right, in the park and in the trade hub, opens th
 [*][b]Status[/b]: the helper connection and the last park scan.
 [/list]
 
-[size=5][b]Colour carriers (optional helper)[/b][/size]
-Planet Zoo 2 keeps the colour genes hidden from mods. The optional [b]Genetics Inc. Helper[/b] (Windows) reads them from the game's memory while you play and hands them to Genetics Inc. With it you see:
+[size=5][b]The DNA test (optional helper)[/b][/size]
+Planet Zoo 2 keeps the colour genes hidden from mods. The [b]Genetics Inc. Helper[/b] (Windows) is the lab's sequencer: it reads the colour genes from the game's memory while you play and hands them to Genetics Inc. With it you see:
 [list]
 [*]which market and storage animals [b]carry[/b] a colour without showing it,
 [*]the partner's colours and the chance of a colour in the young,
