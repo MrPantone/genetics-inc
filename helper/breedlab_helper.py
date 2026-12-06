@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.8.4"
+VERSION = "1.8.5"
 # 06.12. (MrPantone: find the pointer chain to the market's offer list;
 # zoo-auto-mover/offer_scan.py chain + check over 2 game starts): the open
 # market page's offers sit in an array of 0xE0-byte entries, the genome copy
@@ -179,6 +179,7 @@ MARKET_LIVE = 120
 # not one of the 16 hint regions. Both now also look at the small regions
 # within +-BEACON_NEAR of the last beacon (a short VirtualQueryEx walk).
 BEACON_NEAR = 16 * 1024 * 1024
+STALE_BEACON = 30          # s without a newer beacon seq -> look for a newer copy
 # 18.11. 16:00 (Bilanz 15:43-16:52, market only 70-135 of 211-291 known):
 # (1) one storage animal that is not in memory got a ~100 s full search every
 # 2 min (12x, its storage stamp moved on every storage read), which kept the
@@ -537,11 +538,31 @@ class Helper:
             b = B.find_beacon(read, [r for r in T.writable_regions(handle) if r[1] <= 0x200000])
             if not b:
                 time.sleep(0.3)
+        # 06.12. (Genetics Inc.: helper read seq 8 for minutes while the page
+        # was at seq 171 with 224 pool animals): an old copy never freed kept
+        # answering, the live beacon (grown to ~50 KB) sat in a large region.
+        # The beacon is rebuilt every few seconds: a seq that has not moved
+        # for STALE_BEACON s means an old copy -> full search for a newer one
+        now = time.time()
+        if b and b[1]["seq"] > self.beacon_seq:
+            self.beacon_moved_at = now
+        stale = b and now - getattr(self, "beacon_moved_at", now) > STALE_BEACON \
+            and now - getattr(self, "stale_search_at", 0) > 4 * STALE_BEACON
+        if stale:
+            self.stale_search_at = now
+            t0 = time.time()
+            nb = B.find_beacon(read, regions)
+            if nb and nb[1]["seq"] > b[1]["seq"]:
+                say(f"Beacon seq {b[1]['seq']} war eine alte Kopie, neuer: seq {nb[1]['seq']} "
+                    f"({len(nb[1]['pool'])} Pool, Vollsuche {time.time() - t0:.0f} s)")
+                b = nb
+                self.beacon_moved_at = time.time()
         if not b:
             t0 = time.time()
             b = B.find_beacon_live(handle, read, regions)
             if b:
                 say(f"Beacon nach {time.time() - t0:.0f} s Vollsuche gefunden")
+                self.beacon_moved_at = time.time()
         if b:
             self.beacon_seq = b[1]["seq"]
             self.beacon_addr = b[0]

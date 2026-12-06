@@ -124,6 +124,9 @@ function chipEl(sp, n, filled, vis) {
         d.style.borderWidth = '2px';
         d.style.borderColor = light ? '#EEE7DC' : bg;
     }
+    // 06.12. (MrPantone: the 4 sat off centre): the line height must fit inside
+    // the rim (box-sizing border-box), or the digit is pushed down
+    d.style.lineHeight = `${CHIP - 2 * (parseFloat(d.style.borderWidth) || 0)}px`;
     d.textContent = n ? String(n) : '?';
     return d;
 }

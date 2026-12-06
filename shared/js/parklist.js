@@ -34,6 +34,9 @@ function chip(sp, n, filled) {
     // 06.12. (MrPantone: white 'shows' and 'carries' looked alike): a light
     // colour shows as white with a dark rim, carries as a faint pale ring
     d.style.borderColor = light ? (filled ? '#6B5A45' : '#D9CFC0') : bg;
+    // 06.12. (MrPantone: the 4 sat off centre): the line height must fit inside
+    // the rim (box-sizing border-box), or the digit is pushed down
+    d.style.lineHeight = `${CHIP - 2 * (parseFloat(d.style.borderWidth) || 0)}px`;
     d.textContent = String(n);
     return d;
 }
