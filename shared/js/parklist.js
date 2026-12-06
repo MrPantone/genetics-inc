@@ -1,7 +1,9 @@
 // Shared: colour marks in the game's own park animal list (Management >
 // Animals, AnimalListItem.js rows). 06.12. (MrPantone): mark the colour
 // carriers in the park table. Needs the helper (1.7+), which sends every
-// park animal's colour gene; without it no marks appear.
+// park animal's colour gene; without it no marks appear. The list lives in
+// the game's HUD page: BreedLab's lab.js calls this (Gene Lab has no HUD
+// page, so it cannot mark this list).
 //
 // The game's list is virtualised and positions its rows itself: the row's
 // own style is never touched. The mark is a small pill inside the species
@@ -13,8 +15,8 @@ import { txl } from './i18n.js';
 export const PARK_ROW = '.AnimalListItem_root';
 export const PARK_MARK = 'GL_parkColour';
 
-// mine: the park animals as parseMine gives them (name, species, genes)
-export function markParkList(mine) {
+// mine: the park animals (name, species, genes); colourOf(a) -> { shows, carries } or null
+export function markParkList(mine, colourOf = colourOfListing) {
     const rows = document.querySelectorAll(PARK_ROW);
     if (!rows.length) return;
     const byName = new Map();
@@ -31,7 +33,7 @@ export function markParkList(mine) {
         const cands = byName.get(nameEl ? String(nameEl.textContent || '').trim() : '') || [];
         const sp = spEl ? spEl.textContent : '';
         const m = cands.length == 1 ? cands[0] : cands.find(x => sameSpecies(speciesLabel(x.species), sp));
-        const c = m ? colourOfListing(m) : null;
+        const c = m ? colourOf(m) : null;
         const text = !c ? '' : (c.shows.length ? txl`Farbe ${c.shows.join(',')}`
             : (c.carries.length ? txl`Träger ${c.carries.join(',')}` : ''));
         let tag = cell.querySelector('.' + PARK_MARK);

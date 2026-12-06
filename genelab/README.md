@@ -39,8 +39,9 @@ Without the helper the badges show the visible colour only.
 
 With the helper, the badge also names the partner's colours ("Rufus
 (carrier 2)") and the chance of a colour in the young ("colour 2 in 25 % of
-young"), and the game's own park animal list (Management > Animals) marks
-every colour carrier ("Carrier 2") next to its species.
+young"). (BreedLab also marks every colour carrier in the game's own park
+animal list; that list lives in the park's HUD page, which Gene Lab leaves
+alone.)
 
 ## With BreedLab
 
