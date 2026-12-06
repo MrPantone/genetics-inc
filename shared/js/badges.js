@@ -70,9 +70,10 @@ function showLong(badge, on) {
 function refreshRow(row) {
     const badge = row && row.querySelector('.' + BADGE_CLASS);
     if (!badge) return;
-    const on = row == hoverRow || badge.dataset.sel == '1';
+    const sel = badge.dataset.sel == '1', on = row == hoverRow || sel;
     showLong(badge, on);
-    colourBadge(row, badge, on);
+    // 06.12. (MrPantone): like the row's rim: pink while hovered, white when selected
+    colourBadge(row, badge, on, sel ? 'sel' : (on ? 'hover' : ''));
 }
 
 // 06.12. (MrPantone, badge variant 6): a second badge right of the breeding
@@ -81,19 +82,26 @@ function refreshRow(row) {
 // legend words and the variants' names. Plain divs with inline styles.
 export const COLOUR_CLASS = 'BL_colourBadge';
 const CHIP = 15;
+// rim colours of the game's rows (read from screenshots): plain, hovered, selected
+const THEMES = {
+    '': { bg: '#FFF2DD', edge: '#CDBBA9', ink: '#5B4A35', dim: '#8A7660' },
+    hover: { bg: '#E77C98', edge: '#E77C98', ink: '#FFFFFF', dim: '#FFE6EE' },
+    sel: { bg: '#FFFFFF', edge: '#E77C98', ink: '#5B4A35', dim: '#8A7660' },
+};
+let theme = THEMES[''];
 function chipEl(sp, n, filled, vis) {
     const [bg, fg] = chipColour(sp, n, vis);
     const d = document.createElement('div');
     d.style.cssText = `display:flex;align-items:center;justify-content:center;width:${CHIP}px;height:${CHIP}px;margin:0 1px;border-radius:${CHIP}px;`
         + `font-size:10px;font-weight:bold;line-height:${CHIP}px;box-sizing:border-box;`
         // 06.12. (MrPantone): the badge in the row rim's light colour; light chips get a thin dark edge
-        + (filled ? `background:${bg};color:${fg};` + (/^#F/i.test(bg) ? 'border:1px solid #A8957F;' : '') : `border:2px solid ${/^#F/i.test(bg) ? '#A8957F' : bg};color:#5B4A35;`);
+        + (filled ? `background:${bg};color:${fg};` + (/^#F/i.test(bg) ? 'border:1px solid #A8957F;' : '') : `border:2px solid ${/^#F/i.test(bg) ? '#A8957F' : bg};color:${theme.ink};`);
     d.textContent = n ? String(n) : '?';
     return d;
 }
 function wordEl(t, dim) {
     const d = document.createElement('div');
-    d.style.cssText = `padding:0 3px;font-size:10px;font-weight:bold;color:${dim ? '#8A7660' : '#5B4A35'};white-space:nowrap;`;
+    d.style.cssText = `padding:0 3px;font-size:10px;font-weight:bold;color:${dim ? theme.dim : theme.ink};white-space:nowrap;`;
     d.textContent = t;
     return d;
 }
@@ -108,7 +116,8 @@ function sideEls(sp, x, out) {
     x.carries.forEach(n => out.push(chipEl(sp, n, false, '')));
 }
 const sideWord = x => (!x || x.unknown && !x.vis ? '' : (x.shows.length || x.vis ? tx('zeigt') : (x.carries.length ? tx('trägt') : '')));
-function colourBadge(row, badge, on) {
+function colourBadge(row, badge, on, look = '') {
+    theme = THEMES[look] || THEMES[''];
     let cb = row.querySelector('.' + COLOUR_CLASS);
     const c = badge._colour;
     if (!c) { if (cb) cb.remove(); return; }
@@ -116,10 +125,12 @@ function colourBadge(row, badge, on) {
         cb = document.createElement('div');
         cb.className = COLOUR_CLASS;
         cb.style.cssText = 'position:absolute;z-index:5;display:flex;flex-direction:row;align-items:center;height:19px;padding:0 3px;'
-            + 'border-radius:10px;background:#FFF2DD;border:1px solid #CDBBA9;box-sizing:border-box;pointer-events:none;white-space:nowrap;';
+            + 'border-radius:10px;border-width:1px;border-style:solid;box-sizing:border-box;pointer-events:none;white-space:nowrap;';
         row.appendChild(cb);
     }
-    const key = JSON.stringify(c) + (on ? '|L' : '|S');
+    cb.style.background = theme.bg;
+    cb.style.borderColor = theme.edge;
+    const key = JSON.stringify(c) + (on ? '|L' : '|S') + '|' + look;
     if (cb.dataset.k != key) {
         cb.dataset.k = key;
         while (cb.firstChild) cb.removeChild(cb.firstChild);
