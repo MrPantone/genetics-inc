@@ -28,7 +28,8 @@ if errorlevel 1 (
 
 echo.
 echo === Build ===
-python -m PyInstaller --noconfirm --clean --onefile --noconsole --name %FLAV%-Helper %ICON% --hidden-import helper_gui ^
+python ..\tools\make_version_file.py auto "%~dp0.build\version.txt"
+python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx --version-file "%~dp0.build\version.txt" --name %FLAV%-Helper %ICON% --hidden-import helper_gui ^
     --distpath dist --workpath .build --specpath .build breedlab_helper.py
 if errorlevel 1 (
     echo.

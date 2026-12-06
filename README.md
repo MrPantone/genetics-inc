@@ -37,6 +37,10 @@ helper\build_helper.bat      builds helper\dist\GeneticsInc-Helper.exe (PyInstal
 package_geneticsinc.bat      release\GeneticsInc-<v>.zip and GeneticsInc-Helper-<v>.zip
 ```
 
+Release builds of the helper come from GitHub Actions (`.github/workflows/helper.yml`:
+Actions > helper > Run workflow, or a `helper-v<version>` tag), so the exe can be
+traced to this code. See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+
 ## How it works
 
 * The mod takes over the game's trade hub and park pages (Coherent UI) the
