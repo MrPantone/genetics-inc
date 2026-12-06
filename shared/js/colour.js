@@ -172,6 +172,9 @@ async function readZoopediaColours() {
             const d = String(m[m.length - 1]).match(/(\d+)$/);
             if (!d) continue;
             names[Number(d[1]) + 1] = plain(translateText(String(val(m, 'label') || ''))) || `Farbe ${Number(d[1]) + 1}`;
+            // the market's morph field may carry the description instead
+            // ("Blasses, sandfarbenes Fell und rote Mähne" for a lion)
+            names['d' + (Number(d[1]) + 1)] = plain(translateText(String(val(m, 'description') || '')));
         }
         out[k] = names;
     }
@@ -183,16 +186,17 @@ export const colourName = (sp, n) => ((nameMap()[spKey(sp)] || {})[n] || (zooMap
 function realPositions(sp) {
     const z = zooMap()[zooKey(sp)];
     const learned = realMap()[spKey(sp)] || [];
-    if (z) return [...new Set(Object.keys(z).map(Number).concat(learned))];
+    if (z) return [...new Set(Object.keys(z).filter(i => /^\d+$/.test(i)).map(Number).concat(learned))];
     return learned.length ? learned : null;
 }
 // the position of a variant the game shows by name ("Leuzistisch: ...")
 function positionOfName(sp, vis) {
     const v = short(vis);
     if (!v) return 0;
+    const low = t => String(t || '').trim().toLowerCase();
     for (const src of [nameMap()[spKey(sp)] || {}, zooMap()[zooKey(sp)] || {}]) {
-        const n = Object.keys(src).find(i => short(src[i]) == v);
-        if (n) return Number(n);
+        const n = Object.keys(src).find(i => src[i] && (short(src[i]) == v || low(src[i]) == low(vis) || low(src[i]) == low(v)));
+        if (n) return Number(String(n).replace(/^d/, ''));
     }
     return 0;
 }
@@ -314,6 +318,9 @@ const BY_POS = ['#B07CC6', '#E58FB0', '#6FB3A8', '#C9A06B', '#8C9BD9', '#D98C5F'
 export function chipColour(sp, n, vis = '') {
     const name = (n ? colourName(sp, n) : '') || vis;
     for (const [re, bg, fg] of NAMED) if (re.test(name)) return [bg, fg];
+    // the label says nothing about the colour: try the Zoopedia's description
+    const desc = n ? (zooMap()[zooKey(sp)] || {})['d' + n] || '' : '';
+    for (const [re, bg, fg] of NAMED) if (desc && re.test(desc)) return [bg, fg];
     return [BY_POS[((n || 1) - 1) % 6], '#FFFFFF'];
 }
 
