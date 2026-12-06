@@ -397,10 +397,37 @@ Core._PatchFrontendUI = function(self, FrontendUI)
 		return
 	end
 	FrontendUI.Load = function(oUI, ...)
-		local bOk, sErr = pcall(self._TakeOverFrontend, self, oUI)
-		if not bOk then
-			self.sFEState = "take-over failed: " .. tostring(sErr)
-			trace(self.sFEState)
+		if oUI ~= self.oFEUI then
+			local bOk, sErr = pcall(self._TakeOverFrontend, self, oUI)
+			if not bOk then
+				self.sFEState = "take-over failed: " .. tostring(sErr)
+				trace(self.sFEState)
+			end
+		end
+		return fnLoad(oUI, ...)
+	end
+end
+
+-- 06.12. (game update of 03.12.): the game now loads UI.Controllers.FrontEndUI
+-- through a require that does not pass our hook, and builds the trade page
+-- before any hooked require patches it, so the Load above never ran and the
+-- page was never swapped. The base class's Load sees every view: take the
+-- trade page over there too (FrontEndUI copies or inherits it either way,
+-- as it is loaded after this mod boots).
+Core._PatchViewWrapper = function(self, ViewWrapper)
+	local fnLoad = ViewWrapper.Load
+	if type(fnLoad) ~= "function" then
+		return
+	end
+	ViewWrapper.Load = function(oUI, ...)
+		if type(oUI) == "table" and oUI ~= self.oFEUI and oUI.sViewAddress == self.sFrontendPage then
+			local bOk, sErr = pcall(self._TakeOverFrontend, self, oUI)
+			if not bOk then
+				self.sFEState = "take-over failed: " .. tostring(sErr)
+				trace(self.sFEState)
+			elseif self.oFEUI == oUI then
+				self.sFEState = self.sFEState .. " (base class)"
+			end
 		end
 		return fnLoad(oUI, ...)
 	end
@@ -513,6 +540,7 @@ Core.Boot = function(self)
 		trace("logic failed to init: " .. tostring(sErr))
 	end
 	self:AddModulePatch("UI.Controllers.FrontendUI", function(t) self:_PatchFrontendUI(t) end)
+	self:AddModulePatch("UI2.ViewWrapper", function(t) self:_PatchViewWrapper(t) end)
 	self:AddModulePatch("Game.GameScript", function(t) self:_PatchGameScript(t) end)
 	self:AddModulePatch("Worlds.DarwinWorld", function(t) self:_PatchDarwinWorld(t) end)
 	self:_LoadOverlay()
