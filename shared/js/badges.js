@@ -134,12 +134,18 @@ export function listingOfRow(row, byName) {
     // the gene values the row shows (the game rounds down). Several listings
     // with the same name -> the one that fits; none fits (an older offer with
     // that name, this one not read yet) -> no badge rather than a wrong one.
+    // numbers per text node (cells sit side by side without spaces); a plain
+    // walk: the game's UI engine has no TreeWalker (the call threw and left
+    // every row below without a badge)
     const nums = [];
-    const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
-    for (let n = w.nextNode(); n; n = w.nextNode()) {
-        if (n.parentElement && n.parentElement.closest('.' + BADGE_CLASS)) continue;
-        (n.nodeValue.match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
-    }
+    const walk = el => {
+        for (const n of el.childNodes || []) {
+            if (n.nodeType == 3) (String(n.nodeValue || '').match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
+            else if (n.nodeType == 1 && n.tagName == 'INPUT') (String(n.value || '').match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
+            else if (n.nodeType == 1 && !(n.classList && n.classList.contains(BADGE_CLASS))) walk(n);
+        }
+    };
+    walk(row);
     // a row that shows no gene percentages (other list layout): old rule
     if (nums.filter(v => v <= 100).length < 4) return cands[0];
     let known = 0;
@@ -169,7 +175,8 @@ export function decorate(listings, pick = badgeFor) {
     // longest names first, so "Ali" does not match the row of "Alina"
     const byName = listings.filter(x => x.name).sort((a, b) => b.name.length - a.name.length);
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
-        const l = listingOfRow(row, byName);
+        let l = null;
+        try { l = listingOfRow(row, byName); } catch (e) { l = null; }
         let badge = row.querySelector('.' + BADGE_CLASS);
         const off = l && badgeOpts[l.source] === false;
         if (!l || off) {
