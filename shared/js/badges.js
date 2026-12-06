@@ -152,11 +152,12 @@ function colourBadge(row, badge, on, look = '') {
         cb = document.createElement('div');
         cb.className = COLOUR_CLASS;
         cb.style.cssText = 'position:absolute;z-index:5;display:flex;flex-direction:row;align-items:center;height:19px;padding:0 3px;'
-            + 'border-radius:10px;border-width:1px;border-style:solid;box-sizing:border-box;pointer-events:none;white-space:nowrap;';
+            + 'border-radius:10px;box-sizing:border-box;pointer-events:none;white-space:nowrap;';
         row.appendChild(cb);
     }
     cb.style.background = theme.bg;
-    cb.style.borderColor = theme.edge;
+    // 06.12. (MrPantone): no outline
+    cb.style.borderWidth = '0px';
     const key = JSON.stringify(c) + (on ? '|L' : '|S') + '|' + look;
     if (cb.dataset.k != key) {
         cb.dataset.k = key;
