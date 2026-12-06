@@ -77,10 +77,32 @@ Core.AddModulePatch = function(self, sModuleName, fnPatch)
 		self.tPatches[sKey] = tList
 	end
 	tList[#tList + 1] = fnPatch
-	local tLoaded = global.package and global.package.loaded and global.package.loaded[sKey]
+	local tLoaded = self:_FindLoaded(sKey)
 	if type(tLoaded) == "table" then
 		self:_ApplyPatches(sKey, tLoaded)
 	end
+end
+
+-- 06.12. (game update of 03.12.): the game's database C0GlobeAreaPinData
+-- now requires "UI.Controllers.FrontEndUI" at boot, before this mod is
+-- loaded. package.loaded keeps the name as written (capital E), so a
+-- lookup by the lower-cased name missed it, the market page was never
+-- swapped and the trade screen showed no BreedLab button or badges.
+-- Compare the names case-insensitively.
+Core._FindLoaded = function(self, sKey)
+	local tLoaded = global.package and global.package.loaded
+	if type(tLoaded) ~= "table" then
+		return nil
+	end
+	if tLoaded[sKey] ~= nil then
+		return tLoaded[sKey]
+	end
+	for k, v in global.pairs(tLoaded) do
+		if type(k) == "string" and string.lower(k) == sKey then
+			return v
+		end
+	end
+	return nil
 end
 
 Core._ApplyPatches = function(self, sKey, tModule)

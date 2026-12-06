@@ -6,6 +6,7 @@
 On pack, every file under srcDir is stored with its path relative to srcDir
 (forward slashes), e.g. srcDir/UIGameface/foo.html -> UIGameface/foo.html.
 """
+import base64
 import os
 import sys
 import xml.etree.ElementTree as ET
@@ -18,7 +19,12 @@ def unpack(pkg, out_dir):
     for f in root.find("files"):
         name = f.findtext("file_name")
         # cobra-tools writes file bytes as signed chars (-128..127)
-        data = bytes(int(b) & 0xFF for b in (f.findtext("file_content") or "").split())
+        node = f.find("file_content")
+        text = (node.text if node is not None else None) or ""
+        if node is not None and node.get("encoding") == "base64":
+            data = base64.b64decode(text)
+        else:
+            data = bytes(int(b) & 0xFF for b in text.split())
         path = os.path.join(out_dir, *name.split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as fh:
