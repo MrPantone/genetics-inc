@@ -159,8 +159,12 @@ function colourBadge(row, badge, on, look = '') {
         row.appendChild(cb);
     }
     cb.style.background = theme.bg;
-    // 06.12. (MrPantone): no outline
+    // 06.12. (MrPantone): no outline, only a thin line along the top in the
+    // colour of the row above's field, so the part above the row stands out
+    cb.style.borderStyle = 'solid';
     cb.style.borderWidth = '0px';
+    cb.style.borderTopWidth = '1px';
+    cb.style.borderTopColor = '#FFF2DD';
     const key = JSON.stringify(c) + (on ? '|L' : '|S') + '|' + look;
     if (cb.dataset.k != key) {
         cb.dataset.k = key;
