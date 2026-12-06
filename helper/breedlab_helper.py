@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.7.0"
+VERSION = "1.7.1"
 # 06.12. (MrPantone: read colour genes faster; zoo-auto-mover/pointer_scan.py):
 # a fixed pointer chain from the exe's static data reaches the animal table in
 # a few ms instead of a ~60 s search over all memory. It hit the table over 4
@@ -156,6 +156,23 @@ PEEK = 1.5
 # remembered memory windows were gone (3 windows instead of 9, quick search
 # 0-2 hits); windows and beacon/mailbox hints are now kept in hints.json.
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+# 06.12. (MrPantone: after every quit the game's crash window shows up, close it
+# automatically, in both helpers): Frontier's crash_reporter.exe (started with
+# the game, -parenth <game>) opens its window when PlanetZoo2.exe goes down.
+# The reporter may show it while the dying game process still exists, so a
+# small thread looks every CRASH_POLL s for a visible window of a
+# crash_reporter.exe from the Planet Zoo 2 folder (other Frontier games are
+# left alone) and closes it like a click on X (WM_CLOSE), once the
+# CrashDumps folder has not changed for CRASH_SETTLE s (at most
+# CRASH_SETTLE_MAX). Dumps are never touched, so real crashes stay readable;
+# helper.log names each closed window. If the reporter is still there
+# CRASH_KILL s after WM_CLOSE it is ended.
+CRASH_POLL = 2
+CRASH_SETTLE = 5
+CRASH_SETTLE_MAX = 60
+CRASH_KILL = 20
+CRASH_EXE = "crash_reporter.exe"
+CRASH_DIR = Path(os.environ.get("TEMP", "")) / "Frontier Developments" / "Planet Zoo 2" / "CrashDumps"
 
 
 # --------------------------------------------------------------------------- folders
@@ -785,6 +802,7 @@ def run() -> None:
         return
     say(f"{APP} {VERSION} started, folder {files.dir}")
     helper = Helper(files)
+    threading.Thread(target=crash_window_watch, daemon=True).start()
     while True:
         pm = attach()
         if pm is None:
@@ -834,6 +852,91 @@ def run() -> None:
             pass
         time.sleep(IDLE)
     del mutex
+
+
+# --------------------------------------------------------------------------- crash window
+
+def _crash_windows() -> list[tuple[int, int, str, str]]:
+    """Visible top-level windows of crash_reporter.exe: (hwnd, pid, title, exe path)."""
+    from ctypes import wintypes
+    u32, k32 = ctypes.windll.user32, ctypes.windll.kernel32
+    found, names = [], {}
+
+    def exe_of(pid: int) -> str:
+        if pid not in names:
+            path = ""
+            h = k32.OpenProcess(0x1000, False, pid)          # PROCESS_QUERY_LIMITED_INFORMATION
+            if h:
+                buf, n = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+                if k32.QueryFullProcessImageNameW(h, 0, buf, ctypes.byref(n)):
+                    path = buf.value
+                k32.CloseHandle(h)
+            names[pid] = path
+        return names[pid]
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def each(hwnd, _):
+        if u32.IsWindowVisible(hwnd):
+            pid = wintypes.DWORD()
+            u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+            path = exe_of(pid.value)
+            if path.lower().endswith("\\" + CRASH_EXE):
+                title = ctypes.create_unicode_buffer(256)
+                u32.GetWindowTextW(hwnd, title, 256)
+                found.append((hwnd, pid.value, title.value, path))
+        return True
+
+    u32.EnumWindows(each, 0)
+    return found
+
+
+def _dump_quiet_since() -> float:
+    """Seconds since the last change in the game's CrashDumps folder (big if none)."""
+    try:
+        return time.time() - max((f.stat().st_mtime for f in CRASH_DIR.iterdir()), default=0)
+    except Exception:
+        return 1e9
+
+
+def crash_window_watch() -> None:
+    """Own thread for the helper's whole life: closes the game's crash window, never deletes."""
+    seen: dict[int, float] = {}                     # reporter pid -> time WM_CLOSE was sent
+    first: dict[int, float] = {}                    # reporter pid -> time its window showed up
+    other: set[int] = set()
+    while True:
+        try:
+            every = _crash_windows()
+            live = {pid for _, pid, _, _ in every}
+            wins = [w for w in every if w[1] not in other]
+            for hwnd, pid, title, path in wins:
+                if pid in first:
+                    continue
+                if "planet zoo 2" not in path.lower():          # another Frontier game
+                    other.add(pid)
+                    say(f"Absturzfenster eines anderen Spiels bleibt offen: '{title}' ({path})")
+                    continue
+                first[pid] = time.time()
+                say(f"Absturzfenster erkannt: '{title}' ({path}, pid {pid})")
+            quiet = _dump_quiet_since() >= CRASH_SETTLE
+            for hwnd, pid, title, _ in wins:
+                if pid in first and pid not in seen and (quiet or time.time() - first[pid] >= CRASH_SETTLE_MAX):
+                    ctypes.windll.user32.PostMessageW(hwnd, 0x0010, 0, 0)     # WM_CLOSE = click on X
+                    seen[pid] = time.time()
+                    say(f"Absturzfenster geschlossen: '{title}' (Dumps bleiben in {CRASH_DIR})")
+            for pid, t in list(seen.items()):
+                if pid not in live:
+                    seen.pop(pid)
+                elif time.time() - t >= CRASH_KILL:
+                    subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True,
+                                   creationflags=0x08000000)
+                    say(f"Absturzfenster reagiert nicht auf Schliessen - {CRASH_EXE} (pid {pid}) beendet")
+                    seen.pop(pid)
+            first = {pid: t for pid, t in first.items() if pid in live}
+            other &= live
+        except Exception as exc:
+            say(f"Absturzfenster: {exc.__class__.__name__}: {exc}")
+            time.sleep(30)
+        time.sleep(CRASH_POLL)
 
 
 # --------------------------------------------------------------------------- install
