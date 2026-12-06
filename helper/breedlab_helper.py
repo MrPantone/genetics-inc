@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.8.3"
+VERSION = "1.8.4"
 # 06.12. (MrPantone: find the pointer chain to the market's offer list;
 # zoo-auto-mover/offer_scan.py chain + check over 2 game starts): the open
 # market page's offers sit in an array of 0xE0-byte entries, the genome copy
@@ -333,6 +333,10 @@ class Helper:
         self.last_lines: list | None = None
         self.full_at = 0.0
         self.last_summary = ""
+        # 1.8.4 (MrPantone: storage colours slow after a game start): the storage
+        # animals of the last run (kept in hints.json) go out with every round,
+        # before the mod's beacon lists them again
+        self.store_keys: set = set()
         self.exe_stamp = 0            # its build (PE time stamp)
         self.chain_ok = 0             # build on which the chain found the table (hints.json)
         self.chain_miss = 0.0         # since when the chain finds nothing
@@ -381,6 +385,7 @@ class Helper:
             self.beacon_hint = [int(x) for x in h.get("beacon", [])]
             self.mail_hint = [int(x) for x in h.get("mail", [])]
             self.chain_ok = int(h.get("chain_ok", 0))
+            self.store_keys = {k for k in h.get("store", []) if isinstance(k, str) and len(k) == 48}
         except Exception:
             pass
         try:   # no double lines in the archive after a restart
@@ -846,7 +851,11 @@ class Helper:
         sent = {k for k, _ in keyed if k in pool_now}
         # 1.8.1 (MrPantone: badges still ~3 s): the open page's list goes out at
         # once, without waiting until the mod's beacon lists these offers
-        for k in self.list_keys:
+        st = {k for k, p in keyed if p.get("src") == "storage"}
+        if st and st != self.store_keys:
+            self.store_keys = st
+            self.save_hints()
+        for k in self.list_keys | self.store_keys:
             if k not in sent and k in pool_now:
                 lines.append(f"S|{k}|{pool_now[k]}")
                 sent.add(k)
@@ -913,7 +922,7 @@ class Helper:
         try:
             with self.lock:
                 data = {"pid": self.pid, "hot": self.hot, "beacon": self.beacon_hint, "mail": self.mail_hint,
-                        "chain_ok": self.chain_ok}
+                        "chain_ok": self.chain_ok, "store": sorted(self.store_keys)}
             self.f.hints.write_text(json.dumps(data), encoding="ascii")
         except Exception:
             pass
