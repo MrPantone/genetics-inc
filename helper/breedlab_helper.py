@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.8.1"
+VERSION = "1.8.2"
 # 06.12. (MrPantone: find the pointer chain to the market's offer list;
 # zoo-auto-mover/offer_scan.py chain + check over 2 game starts): the open
 # market page's offers sit in an array of 0xE0-byte entries, the genome copy
@@ -170,6 +170,10 @@ PEEK = 1.5
 # peek. Now: the same seq counts, the list is walked once per round, peeks
 # read the hint regions by their remembered size, and PEEK is 0.5 s.
 PEEK = 0.5
+# 1.8.2 (MrPantone: colours faster, extra load only on the market): every
+# 0.25 s while the market's offer list changed in the last 2 minutes
+PEEK_FAST = 0.25
+MARKET_LIVE = 120
 # 06.12. 15:05: first log of 1.7.3: beacon still 3.6 s per round and no peek
 # fired: Lua puts every rebuilt beacon into a FRESH small allocation, mostly
 # not one of the 16 hint regions. Both now also look at the small regions
@@ -324,6 +328,7 @@ class Helper:
         self.offer_chain = 0          # index of the OFFER_CHAINS entry that worked last
         self.sent_keys: set = set()   # pool keys in the last delivered text
         self.list_keys: set = set()   # offers on the open market page (last list read)
+        self.list_changed = 0.0       # when the market's offer list last changed
         self.exe_stamp = 0            # its build (PE time stamp)
         self.chain_ok = 0             # build on which the chain found the table (hints.json)
         self.chain_miss = 0.0         # since when the chain finds nothing
@@ -673,6 +678,8 @@ class Helper:
         """Stores the offer list's colour genes; returns the keys that were new."""
         t0 = time.time()
         lst = self._offer_list(read)
+        if set(lst) != self.list_keys:
+            self.list_changed = time.time()
         self.list_keys = set(lst)
         self.stats["olist_s"] = self.stats.get("olist_s", 0.0) + time.time() - t0
         with self.lock:
@@ -1039,9 +1046,10 @@ def run() -> None:
                 helper.tick(pm, read)
                 waiting = ""
                 # fixed period, not work + 15 s; meanwhile peek for freshly read pages
-                time.sleep(PEEK)
+                nap = lambda: time.sleep(PEEK_FAST if time.time() - helper.list_changed < MARKET_LIVE else PEEK)
+                nap()
                 while time.time() - t0 < EVERY and not helper.peek(read, pm.process_handle):
-                    time.sleep(PEEK)
+                    nap()
             except NotReady as exc:
                 if str(exc) != waiting:
                     waiting = str(exc)
