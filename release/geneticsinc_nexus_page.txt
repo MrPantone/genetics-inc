@@ -80,4 +80,4 @@ Made with AI assistance (Claude) and tested in game.
 [size=5][b]Deutsch[/b][/size]
 Genetics Inc. zeigt im Tiermarkt und im Tierlager an jedem Tier den besten Zuchtpartner aus deinem Zoo (Park und Lager, mit Gehege), den erwarteten Genwert der Jungen und die Farbvarianten. Mit dem optionalen Helper auch, welche Farben ein Tier verdeckt traegt. Menue und Abzeichen gibt es auf Deutsch und Englisch. Genetics Inc. liest nur: es kauft, verkauft und bewegt nichts.
 
-[size=2]© 2026 MrPantone · MIT License[/size]
+[size=2]© 2026 Mr.Pantone · MIT License[/size]
