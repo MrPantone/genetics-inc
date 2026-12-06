@@ -338,7 +338,10 @@ const NAMED = [
 const BY_POS = ['#B07CC6', '#E58FB0', '#6FB3A8', '#C9A06B', '#8C9BD9', '#D98C5F'];
 export function chipColour(sp, n, vis = '') {
     const name = (n ? colourName(sp, n) : '') || vis;
-    for (const [re, bg, fg] of NAMED) if (re.test(name)) return [bg, fg];
+    // 06.12. (MrPantone: pufferfish chips black, "Gelbe Farbvariante: ... schwarze
+    // Flecken"): the variant's name before ':' first, the explanation after it
+    // only when the name says nothing
+    for (const t of [short(name), name]) for (const [re, bg, fg] of NAMED) if (t && re.test(t)) return [bg, fg];
     // the label says nothing about the colour: try the Zoopedia's description
     const desc = n ? (zooMap()[zooKey(sp)] || {})['d' + n] || '' : '';
     for (const [re, bg, fg] of NAMED) if (desc && re.test(desc)) return [bg, fg];
