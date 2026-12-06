@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.8.2"
+VERSION = "1.8.3"
 # 06.12. (MrPantone: find the pointer chain to the market's offer list;
 # zoo-auto-mover/offer_scan.py chain + check over 2 game starts): the open
 # market page's offers sit in an array of 0xE0-byte entries, the genome copy
@@ -329,6 +329,10 @@ class Helper:
         self.sent_keys: set = set()   # pool keys in the last delivered text
         self.list_keys: set = set()   # offers on the open market page (last list read)
         self.list_changed = 0.0       # when the market's offer list last changed
+        self.fast = False             # next round only adds the offer list (1.8.3)
+        self.last_lines: list | None = None
+        self.full_at = 0.0
+        self.last_summary = ""
         self.exe_stamp = 0            # its build (PE time stamp)
         self.chain_ok = 0             # build on which the chain found the table (hints.json)
         self.chain_miss = 0.0         # since when the chain finds nothing
@@ -848,6 +852,7 @@ class Helper:
                 sent.add(k)
         self.sent_keys = sent
         lines += [f"S|{k}|{h}" for k, h in park_s.items() if k not in sent]
+        self.last_lines, self.full_at = list(lines), time.time()
         text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
         cov = {}
         for k, p in keyed:
@@ -937,6 +942,7 @@ class Helper:
             self._take_list(read)
             if self.list_keys - self.sent_keys:
                 self.stats["peeks"] += 1
+                self.fast = True
                 return True
             b = B.find_beacon(read, wins)
             if not b or b[1]["seq"] < self.beacon_seq:
@@ -957,18 +963,34 @@ class Helper:
         span = time.time() - st["t0"]
         if not st["ticks"] or (span < STATS_EVERY and not force):
             return
-        say(f"Bilanz {span / 60:.0f} min: {st['ticks']} Runden ({st['peeks']} sofort wegen neuer Seite), je {st['tick_s'] / st['ticks']:.1f} s (Speicherliste {st.get('list_s', 0) / st['ticks']:.2f} s, Beacon {st.get('beacon_s', 0) / st['ticks']:.2f} s); "
+        say(f"Bilanz {span / 60:.0f} min: {st['ticks']} Runden ({st['peeks']} sofort wegen neuer Seite, {st.get('fast', 0)} davon ohne Beacon), je {st['tick_s'] / st['ticks']:.1f} s (Speicherliste {st.get('list_s', 0) / st['ticks']:.2f} s, Beacon {st.get('beacon_s', 0) / st['ticks']:.2f} s); "
             f"Angebotsliste {st.get('olist_n', 0)} neu ({st.get('olist_s', 0) / max(st['ticks'], 1):.3f} s je Runde); "
             f"Schnellsuche {st['quick_n']}x, {st['quick_s']:.0f} s, {st['quick_found']} gefunden; "
             f"Speichersuche {st['full_n']}x, {st['full_s']:.0f} s, {st['full_found']} gefunden; "
             f"Farbgene bekannt: {st['cov'] or '-'}")
         self.stats.update(t0=time.time(), peeks=0, ticks=0, tick_s=0.0, quick_s=0.0, quick_n=0, quick_found=0,
-                          full_s=0.0, full_n=0, full_found=0, list_s=0.0, beacon_s=0.0, olist_n=0, olist_s=0.0)
+                          full_s=0.0, full_n=0, full_found=0, list_s=0.0, beacon_s=0.0, olist_n=0, olist_s=0.0, fast=0)
         self.save_hints()
 
     def tick(self, pm, read) -> None:
         t_tick = time.time()
-        text, summary = self.build(read, pm.process_handle)
+        # 1.8.3 (MrPantone: faster): a round started by a new market page only
+        # adds the list's colour genes to the last text (no beacon search,
+        # ~0.7 s); a full round still runs at least every EVERY seconds
+        if self.fast and self.last_lines is not None and time.time() - self.full_at < EVERY:
+            self.fast = False
+            with self.lock:
+                add = [k for k in self.list_keys if k not in self.sent_keys and k in self.pool]
+                self.last_lines += [f"S|{k}|{self.pool[k]}" for k in add]
+            self.sent_keys |= set(add)
+            lines = self.last_lines
+            text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
+            summary = self.last_summary
+            self.stats["fast"] = self.stats.get("fast", 0) + 1
+        else:
+            self.fast = False
+            text, summary = self.build(read, pm.process_handle)
+            self.last_summary = summary
         status(phase="connected", summary=summary, beacon_seq=self.beacon_seq, mailbox=self.mail_addr is not None,
                mail_seq=self.mail_seq, known=len(self.pool), cov=self.stats.get("cov", ""), t_tick=time.time(), error="")
         self.stats["ticks"] += 1
