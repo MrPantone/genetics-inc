@@ -8,6 +8,8 @@ rem "build_helper.bat geneticsinc" baut stattdessen GeneticsInc-Helper.exe (Doku
 set FLAV=BreedLab
 if /I "%~1"=="geneticsinc" set FLAV=GeneticsInc
 > flavour_build.py echo NAME = "%FLAV%"
+set ICON=
+if "%FLAV%"=="GeneticsInc" set ICON=--icon "%~dp0geneticsinc.ico"
 rem the old Gene Lab helper (working name until 06.12.) leaves: process and autostart
 if "%FLAV%"=="GeneticsInc" (
     taskkill /IM GeneLab-Helper.exe /F >nul 2>nul
@@ -31,7 +33,7 @@ if errorlevel 1 (
 
 echo.
 echo === Bauen ===
-python -m PyInstaller --noconfirm --clean --onefile --noconsole --name %FLAV%-Helper ^
+python -m PyInstaller --noconfirm --clean --onefile --noconsole --name %FLAV%-Helper %ICON% --hidden-import helper_gui ^
     --distpath dist --workpath .build --specpath .build breedlab_helper.py
 if errorlevel 1 (
     echo.

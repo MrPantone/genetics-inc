@@ -93,6 +93,7 @@ if GENETICSINC:
     B.set_prefix(b"GENETICS_")
     M.set_prefix(b"GENETICS_")
 APP = f"{FLAVOUR}-Helper"
+MUTEX = f"Local\\{FLAVOUR}Helper"
 MOD = "Genetics Inc." if GENETICSINC else "BreedLab"
 GAME = "PlanetZoo2.exe"
 EVERY = 15          # s between refreshes while the game runs
@@ -242,6 +243,41 @@ def say(msg: str) -> None:
             h.write(line + "\n")
     except Exception:
         pass
+
+
+# --------------------------------------------------------------------------- state for the window
+# 06.12. (MrPantone: a small window with settings and the connection state):
+# helper_gui.py reads status.json (written every round and on every change of
+# phase) and writes settings.json, which the background helper reads here.
+
+STATE: dict = {}
+_settings = {"mtime": 0.0, "data": {}}
+
+
+def status(**kw) -> None:
+    STATE.update(kw, t=time.time(), version=VERSION)
+    f: Files | None = _out["files"]
+    if not f:
+        return
+    try:
+        (f.dir / "status.json").write_text(json.dumps(STATE), encoding="utf-8")
+    except Exception:
+        pass
+
+
+def setting(key: str, default):
+    f: Files | None = _out["files"]
+    if not f:
+        return default
+    p = f.dir / "settings.json"
+    try:
+        m = p.stat().st_mtime
+        if m != _settings["mtime"]:
+            _settings.update(mtime=m, data=json.loads(p.read_text(encoding="utf-8")))
+    except Exception:
+        pass
+    v = _settings["data"].get(key, default) if isinstance(_settings["data"], dict) else default
+    return v
 
 
 # --------------------------------------------------------------------------- colour genes
@@ -808,6 +844,8 @@ class Helper:
     def tick(self, pm, read) -> None:
         t_tick = time.time()
         text, summary = self.build(read, pm.process_handle)
+        status(phase="connected", summary=summary, beacon_seq=self.beacon_seq, mailbox=self.mail_addr is not None,
+               mail_seq=self.mail_seq, known=len(self.pool), cov=self.stats.get("cov", ""), t_tick=time.time(), error="")
         self.stats["ticks"] += 1
         self.stats["tick_s"] += time.time() - t_tick
         self.report()
@@ -844,13 +882,14 @@ def run() -> None:
     _out["files"] = files
     _out["console"] = "--console" in sys.argv or not frozen()
     k32 = ctypes.windll.kernel32
-    mutex = k32.CreateMutexW(None, False, f"Local\\{FLAVOUR}Helper")
+    mutex = k32.CreateMutexW(None, False, MUTEX)
     if k32.GetLastError() == 183:          # ERROR_ALREADY_EXISTS
         say(f"another {APP} is already running - this one quits")
         if frozen() and "--autostart" not in sys.argv:
             message(f"{APP} laeuft bereits im Hintergrund.")
         return
     say(f"{APP} {VERSION} started, folder {files.dir}")
+    status(phase="waiting for Planet Zoo 2", game=False, error="")
     helper = Helper(files)
     threading.Thread(target=crash_window_watch, daemon=True).start()
     while True:
@@ -866,6 +905,7 @@ def run() -> None:
             time.sleep(IDLE)
             continue
         say(f"{GAME} found (pid {pm.process_id})")
+        status(phase="game found, waiting for the park", game=True, pid=pm.process_id, error="")
         helper.new_game()
 
         def read(addr: int, size: int) -> bytes | None:
@@ -888,14 +928,17 @@ def run() -> None:
                 if str(exc) != waiting:
                     waiting = str(exc)
                     say(f"waiting: {exc}")
+                    status(phase=f"waiting: {exc}")
                 time.sleep(NOT_READY)
             except Exception as exc:
                 if alive(pm):
                     say(f"error: {exc.__class__.__name__}: {exc}")
+                    status(error=f"{exc.__class__.__name__}: {exc}")
                     time.sleep(NOT_READY)
         helper.report(force=True)
         helper.save_hints()
         say(f"{GAME} closed - waiting for the next start")
+        status(phase="waiting for Planet Zoo 2", game=False)
         try:
             pm.close_process()
         except Exception:
@@ -954,6 +997,9 @@ def crash_window_watch() -> None:
     first: dict[int, float] = {}                    # reporter pid -> time its window showed up
     other: set[int] = set()
     while True:
+        if not setting("crash_window", True):       # switched off in the helper window
+            time.sleep(CRASH_POLL)
+            continue
         try:
             every = _crash_windows()
             live = {pid for _, pid, _, _ in every}
@@ -1012,12 +1058,19 @@ def stop_others() -> None:
         pass
 
 
-def install() -> None:
+def start_background(exe: Path) -> None:
+    """The helper without a window (what the autostart entry starts)."""
+    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
+    subprocess.Popen([str(exe), "--autostart"], cwd=str(Path(exe).parent), env=env, close_fds=True,
+                     creationflags=0x00000008 | 0x00000200)   # DETACHED_PROCESS | NEW_PROCESS_GROUP
+
+
+def install(quiet: bool = False) -> Path | None:
     import winreg
     src = Path(sys.executable if frozen() else __file__).resolve()
     if not frozen():
         message(f"--install only works with the built {APP}.exe", True)
-        return
+        return None
     INSTALL_DIR.mkdir(parents=True, exist_ok=True)
     target = INSTALL_DIR / f"{APP}.exe"
     if src != target.resolve():
@@ -1029,8 +1082,9 @@ def install() -> None:
             except PermissionError:
                 time.sleep(1)
         else:
-            message(f"Konnte {target} nicht ersetzen - laeuft der Helfer noch?", True)
-            return
+            if not quiet:
+                message(f"Konnte {target} nicht ersetzen - laeuft der Helfer noch?", True)
+            return None
     taken = []
     for name in () if GENETICSINC else ("breedlab-control.txt", "breedlab-log.txt", "breedlab-log-archive.txt", "colourgenes.txt"):
         old, new = OLD_DIR / name, INSTALL_DIR / name
@@ -1046,16 +1100,27 @@ def install() -> None:
         ctl.write_text("weiter\n", encoding="utf-8")
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, APP, 0, winreg.REG_SZ, f'"{target}" --autostart')
-    env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
-    subprocess.Popen([str(target), "--autostart"], cwd=str(INSTALL_DIR), env=env, close_fds=True,
-                     creationflags=0x00000008 | 0x00000200)   # DETACHED_PROCESS | NEW_PROCESS_GROUP
+    start_background(target)
+    if quiet:
+        return target
+    if GENETICSINC:
+        # build_helper.bat installs too: the same shortcut the window offers
+        try:
+            import helper_gui
+            helper_gui.make_shortcuts(APP, target, f"{MOD} Helper: status and settings")
+        except Exception as exc:
+            say(f"shortcut not made: {exc}")
+        message(f"{APP} {VERSION} is installed and running.\n\nFolder: {INSTALL_DIR}\n"
+                f"It starts with Windows and waits for Planet Zoo 2. The desktop shortcut opens its window.")
+        return target
     message(f"{APP} {VERSION} ist installiert und laeuft.\n\n"
             f"Ordner: {INSTALL_DIR}\n"
             f"Startet ab jetzt mit Windows und wartet im Hintergrund auf Planet Zoo 2.\n"
             + (f"\nUebernommen aus zoo-auto-mover: {', '.join(taken)}" if taken else ""))
+    return target
 
 
-def uninstall() -> None:
+def uninstall(quiet: bool = False) -> None:
     import winreg
     stop_others()
     try:
@@ -1063,7 +1128,23 @@ def uninstall() -> None:
             winreg.DeleteValue(key, APP)
     except FileNotFoundError:
         pass
-    message(f"Helfer beendet und Autostart entfernt. Die Dateien in {INSTALL_DIR} bleiben liegen.")
+    if GENETICSINC:
+        try:
+            import helper_gui
+            helper_gui.remove_shortcuts(APP)
+        except Exception:
+            pass
+    if not quiet:
+        message(f"Helfer beendet und Autostart entfernt. Die Dateien in {INSTALL_DIR} bleiben liegen.")
+
+
+def gui_api():
+    """What the window (helper_gui.py) needs from here."""
+    from types import SimpleNamespace
+    return SimpleNamespace(APP=APP, MOD=MOD, VERSION=VERSION, GAME=GAME, INSTALL_DIR=INSTALL_DIR, RUN_KEY=RUN_KEY,
+                           MUTEX=MUTEX, frozen=frozen, data_dir=data_dir, install=install, uninstall=uninstall,
+                           stop_others=stop_others, start_background=start_background,
+                           exe_path=lambda: sys.executable if frozen() else __file__)
 
 
 def main() -> None:
@@ -1071,6 +1152,11 @@ def main() -> None:
         install()
     elif "--uninstall" in sys.argv:
         uninstall()
+    elif GENETICSINC and ("--gui" in sys.argv or (frozen() and len(sys.argv) == 1)):
+        # 06.12. (MrPantone): a double-click (desktop shortcut) opens the window;
+        # the autostart entry (--autostart) runs the helper without one
+        import helper_gui
+        helper_gui.main(gui_api())
     elif (frozen() and len(sys.argv) == 1
           and Path(sys.executable).resolve().parent != INSTALL_DIR.resolve()):
         # double-click on a copy someone passed on: offer to install
