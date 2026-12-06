@@ -138,11 +138,68 @@ function learnLoci(l, c) {
     m[k] = arr.concat(n).sort();
     try { window.localStorage.setItem(REAL_KEY, JSON.stringify(m)); } catch (e) { /* memory only */ }
 }
-export const colourName = (sp, n) => ((nameMap()[spKey(sp)] || {})[n] || '');
+// 06.12. (MrPantone, diagnosis confirmed 5 of 5 learned colours): the game's
+// own Zoopedia lists every species' colour variants, loaded on every page
+// (Zoopedia > Animals > Animal_<species> > Colourmorphs > Colourmorph<K>:
+// label). Colourmorph K is our colour K+1. Species listed with no variants
+// have none. Read once (again after 30 s while empty), kept in localStorage
+// for a quick start.
+const ZOO_KEY = 'BreedLab.zooColours';
+let zoo = null, zooAt = 0, zooBusy = false;
+function zooMap() {
+    if (!zoo) {
+        try { zoo = JSON.parse(window.localStorage.getItem(ZOO_KEY) || 'null'); } catch (e) { zoo = null; }
+    }
+    if (!zooBusy && Date.now() - zooAt > (zoo && Object.keys(zoo).length ? 3600000 : 30000)) {
+        zooBusy = true;
+        zooAt = Date.now();
+        readZoopediaColours().then(m => {
+            if (m && Object.keys(m).length) {
+                zoo = m;
+                try { window.localStorage.setItem(ZOO_KEY, JSON.stringify(m)); } catch (e) { /* memory only */ }
+            }
+        }).catch(() => {}).then(() => { zooBusy = false; });
+    }
+    return zoo || {};
+}
+const zooKey = id => String(id || '').replace(/^\[?animal_/i, '').replace(/\]$/, '').toLowerCase();
+async function readZoopediaColours() {
+    const out = {};
+    for (const ctx of await childrenOf(['Zoopedia', 'Animals'], 2000)) {
+        const k = zooKey(ctx[ctx.length - 1]);
+        const names = {};
+        for (const m of await childrenOf(ctx.concat('Colourmorphs'), 500)) {
+            const d = String(m[m.length - 1]).match(/(\d+)$/);
+            if (!d) continue;
+            names[Number(d[1]) + 1] = plain(translateText(String(val(m, 'label') || ''))) || `Farbe ${Number(d[1]) + 1}`;
+        }
+        out[k] = names;
+    }
+    return out;
+}
+const short = t => String(t || '').split(':')[0].trim();
+export const colourName = (sp, n) => ((nameMap()[spKey(sp)] || {})[n] || (zooMap()[zooKey(sp)] || {})[n] || '');
+// the colour positions that are real variants for a species, or null (unknown)
+function realPositions(sp) {
+    const z = zooMap()[zooKey(sp)];
+    const learned = realMap()[spKey(sp)] || [];
+    if (z) return [...new Set(Object.keys(z).map(Number).concat(learned))];
+    return learned.length ? learned : null;
+}
+// the position of a variant the game shows by name ("Leuzistisch: ...")
+function positionOfName(sp, vis) {
+    const v = short(vis);
+    if (!v) return 0;
+    for (const src of [nameMap()[spKey(sp)] || {}, zooMap()[zooKey(sp)] || {}]) {
+        const n = Object.keys(src).find(i => short(src[i]) == v);
+        if (n) return Number(n);
+    }
+    return 0;
+}
 export const realOnly = (c, sp) => onlyReal(c, sp);
 function onlyReal(c, sp) {
-    const arr = c && realMap()[spKey(sp)];
-    if (!arr || !arr.length) return c;
+    const arr = c && realPositions(sp);
+    if (!arr) return c;
     return { shows: c.shows.filter(n => arr.includes(n)), carries: c.carries.filter(n => arr.includes(n)) };
 }
 
@@ -220,8 +277,7 @@ function sideOf(x) {
     if (!c) {
         // helper has not found it yet: the game's shown variant only
         if (!vis) return { shows: [], carries: [], unknown: true, vis: '' };
-        const k = spKey(x.species), names = nameMap()[k] || {};
-        const n = Number(Object.keys(names).find(i => names[i] == vis)) || 0;
+        const n = positionOfName(x.species, vis);
         return { shows: n ? [n] : [], carries: [], unknown: !n, vis };
     }
     return { shows: c.shows, carries: c.carries, unknown: false, vis };
