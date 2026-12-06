@@ -92,12 +92,17 @@ export function morphName(l) {
 
 // 15.11. (MrPantone): the shown colour at once from the game, carrier / no
 // colour once the helper has found the offer's colour gene in memory
+// 06.12. (MrPantone): the explanation of a colour morph (e.g. "Leuzistisch:
+// weisse zottelige Borsten") only while the row is hovered or selected; the
+// badge shows the text between these marks in a span of its own
+export const MORPH_ON = '\u0001', MORPH_OFF = '\u0002';
+
 export function colourTag(l) {
     const c = colourOfListing(l);
     const vis = morphName(l);
-    if (c && c.shows.length) return txl` | zeigt Farbe ${c.shows.join(',')}` + (vis ? ` (${vis})` : '');
+    if (c && c.shows.length) return txl` | zeigt Farbe ${c.shows.join(',')}` + (vis ? MORPH_ON + ` (${vis})` + MORPH_OFF : '');
     const carry = c && c.carries.length ? txl` | Träger ${c.carries.join(',')}` : '';
-    if (vis) return txl` | Farbe ${vis}` + carry;
+    if (vis) return txl` | Farbe ${MORPH_ON + vis + MORPH_OFF}` + carry;
     if (!c) return '';
     return carry || tx(' | keine Farbe');
 }

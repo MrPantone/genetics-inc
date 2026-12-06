@@ -5,7 +5,7 @@
 import { GENES, geneValue } from './genetics.js';
 import { speciesLabel, isCash, onMarketScreen, onStorageScreen } from './gameui.js';
 import { fertileShare, placeOf } from './bestmatch.js';
-import { colourTag, partnerColourTag, youngColourTag } from './colour.js';
+import { colourTag, partnerColourTag, youngColourTag, MORPH_ON, MORPH_OFF } from './colour.js';
 import { tx, txl } from './i18n.js';
 
 export const BADGE_CLASS = 'BL_marketBadge';
@@ -33,7 +33,59 @@ export function badgeFor(l) {
     return { text: `Gene avg ${avg}%${colourTag(l)}`, tone: '#546A8C' };
 }
 
-const rowText = row => (row.textContent || '').replace((row.querySelector('.' + BADGE_CLASS) || {}).textContent || '\u0000', '');
+// 06.12. (MrPantone: the badge vanished on hover): hovering a row turns the
+// animal's name into an input field, whose text is not in textContent; take
+// the inputs' values too, so the row still matches its listing
+const rowText = row => (row.textContent || '').replace((row.querySelector('.' + BADGE_CLASS) || {}).textContent || '\u0000', '')
+    + [...row.querySelectorAll('input')].map(i => ' ' + (i.value || '')).join('');
+
+const MORPH_CLASS = 'BL_morph';
+// hovered rows show the morph explanation (CSS); selected rows get BL_sel
+// from markSelected (the game marks them by white labels)
+function ensureStyle() {
+    if (document.getElementById('BL_badgeStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'BL_badgeStyle';
+    st.textContent = `.${BADGE_CLASS} .${MORPH_CLASS}{display:none;}`
+        + `${ROW_SELECTOR}:hover .${BADGE_CLASS} .${MORPH_CLASS},.${BADGE_CLASS}.BL_sel .${MORPH_CLASS}{display:inline;}`;
+    (document.head || document.body).appendChild(st);
+    // a click selects or deselects rows: mark the badges a moment later
+    document.addEventListener('click', () => { setTimeout(markSelected, 60); setTimeout(markSelected, 300); }, true);
+}
+
+export function markSelected() {
+    document.querySelectorAll(ROW_SELECTOR).forEach(row => {
+        const badge = row.querySelector('.' + BADGE_CLASS);
+        if (!badge) return;
+        const sel = !!row.querySelector('.MarketAnimalListItem_label.white') || !!row.querySelector('input[type=checkbox]:checked');
+        badge.classList.toggle('BL_sel', sel);
+    });
+}
+
+// the badge's text with the morph explanations in spans of their own
+function fill(badge, text) {
+    while (badge.firstChild) badge.removeChild(badge.firstChild);
+    const parts = String(text).split(MORPH_ON);
+    badge.appendChild(document.createTextNode(parts[0]));
+    for (const p of parts.slice(1)) {
+        const [inner, rest] = p.split(MORPH_OFF);
+        const sp = document.createElement('span');
+        sp.className = MORPH_CLASS;
+        sp.textContent = inner;
+        badge.appendChild(sp);
+        if (rest) badge.appendChild(document.createTextNode(rest));
+    }
+}
+
+// 06.12. (MrPantone: the first row's badge was cut off): the list clips at its
+// top edge; a row right below that edge keeps its badge inside the row
+function clipTop(row) {
+    for (let n = row.parentElement; n && n != document.body; n = n.parentElement) {
+        const ov = getComputedStyle(n).overflowY;
+        if (ov && ov != 'visible') return n.getBoundingClientRect().top;
+    }
+    return -1e9;
+}
 
 // the listing a row of the game's list shows, or null
 // names repeat across species (a hyena and a penguin both called Bogosi):
@@ -50,6 +102,7 @@ export function listingOfRow(row, byName) {
 // badge every row; pick(l) returns { text, tone } or null (no change)
 export function decorate(listings, pick = badgeFor) {
     if (!listings.length) return;
+    ensureStyle();
     // longest names first, so "Ali" does not match the row of "Alina"
     const byName = listings.filter(x => x.name).sort((a, b) => b.name.length - a.name.length);
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
@@ -71,9 +124,11 @@ export function decorate(listings, pick = badgeFor) {
             badge.className = BADGE_CLASS;
             row.appendChild(badge);
         }
-        if (badge.textContent != b.text) badge.textContent = b.text;
+        if (badge.dataset.t != b.text) { badge.dataset.t = b.text; fill(badge, b.text); }
         badge.style.background = b.tone;
+        badge.style.top = row.getBoundingClientRect().top - 3 < clipTop(row) ? '1px' : '-2px';
     });
+    markSelected();
 }
 
 // the list's text without our badges: a new signature = new rows to read
