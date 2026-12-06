@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.8.0"
+VERSION = "1.8.1"
 # 06.12. (MrPantone: find the pointer chain to the market's offer list;
 # zoo-auto-mover/offer_scan.py chain + check over 2 game starts): the open
 # market page's offers sit in an array of 0xE0-byte entries, the genome copy
@@ -323,6 +323,7 @@ class Helper:
         self.exe_base = 0             # PlanetZoo2.exe in memory (start of the pointer chain)
         self.offer_chain = 0          # index of the OFFER_CHAINS entry that worked last
         self.sent_keys: set = set()   # pool keys in the last delivered text
+        self.list_keys: set = set()   # offers on the open market page (last list read)
         self.exe_stamp = 0            # its build (PE time stamp)
         self.chain_ok = 0             # build on which the chain found the table (hints.json)
         self.chain_miss = 0.0         # since when the chain finds nothing
@@ -672,6 +673,7 @@ class Helper:
         """Stores the offer list's colour genes; returns the keys that were new."""
         t0 = time.time()
         lst = self._offer_list(read)
+        self.list_keys = set(lst)
         self.stats["olist_s"] = self.stats.get("olist_s", 0.0) + time.time() - t0
         with self.lock:
             new = [k for k in lst if k not in self.pool]
@@ -831,6 +833,12 @@ class Helper:
                 lines.append(f"S|{k}|{pool_now[k]}")
                 n_pool += 1
         sent = {k for k, _ in keyed if k in pool_now}
+        # 1.8.1 (MrPantone: badges still ~3 s): the open page's list goes out at
+        # once, without waiting until the mod's beacon lists these offers
+        for k in self.list_keys:
+            if k not in sent and k in pool_now:
+                lines.append(f"S|{k}|{pool_now[k]}")
+                sent.add(k)
         self.sent_keys = sent
         lines += [f"S|{k}|{h}" for k, h in park_s.items() if k not in sent]
         text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
@@ -917,8 +925,12 @@ class Helper:
                 seen = {w[0] for w in wins}
                 wins += [r for r in T.writable_regions(handle, near - BEACON_NEAR, near + BEACON_NEAR)
                          if r[1] <= 0x200000 and r[0] not in seen]
-            # 1.8: the market page's offer list through its pointer chain
+            # 1.8: the market page's offer list through its pointer chain;
+            # 1.8.1: anything on it not delivered yet -> refresh now
             self._take_list(read)
+            if self.list_keys - self.sent_keys:
+                self.stats["peeks"] += 1
+                return True
             b = B.find_beacon(read, wins)
             if not b or b[1]["seq"] < self.beacon_seq:
                 return False
