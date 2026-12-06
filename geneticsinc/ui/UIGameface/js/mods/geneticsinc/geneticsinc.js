@@ -12,7 +12,7 @@ import { GENES } from './genetics.js';
 import { onMarketScreen, onStorageScreen } from './gameui.js';
 import { MARKET_LIST, STORAGE_LIST, STORAGE_DATA, listingKey, readRows, parseMine } from './listings.js';
 import { val } from './gameui.js';
-import { setSpeciesFacts, noteListName, requestFamily, takeFamilyData, famOf, partnerPool, partnersFor } from './bestmatch.js';
+import { setSpeciesFacts, noteListName, requestFamily, takeFamilyData, famOf, partnerPool, partnersFor, noteSellers } from './bestmatch.js';
 import { setColourGenes, poolBeaconText } from './colour.js';
 import { decorate, rowSignature, BADGE_CLASS, ROW_SELECTOR, isOurNode } from './badges.js';
 
@@ -93,6 +93,7 @@ async function scan() {
     all.forEach(l => { l.where = l.source; });
     await requestFamily(all.map(l => l.id), t => send(P + '_FE_Family', t));
     // settings: partners from the park, storage or both
+    noteSellers(market.filter(l => l.onPage));
     const pool = partnerPool(settings.pool == 'storage' ? [] : mine, settings.pool == 'park' ? [] : storage);
     for (const l of all) l.best = partnersFor(l, pool)[0];
     listings = all;

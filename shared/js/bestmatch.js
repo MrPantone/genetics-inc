@@ -7,7 +7,7 @@
 // The page wires the events itself: setSpeciesFacts(text) on the species
 // facts, takeFamilyData(text) on the family answer, and gives requestFamily
 // a function that sends the family question to Lua.
-import { pairing } from './genetics.js';
+import { pairing, littermates, GENES } from './genetics.js';
 import { norm, sameSpecies } from './gameui.js';
 import { tx } from './i18n.js';
 
@@ -115,10 +115,51 @@ export function forgetUnknownFamily() {
 // parent/child or a shared parent; null = unknown
 export function related(a, b) {
     const fa = famOf(a), fb = famOf(b);
+    // 06.12.: one litter (GUID creation time), also without parents
+    if (fa.guid && fb.guid && littermates(fa.guid, fb.guid)) return true;
     if (!fa.known || !fb.known) return null;
     if (fa.guid && fb.parents.includes(fa.guid)) return true;
     if (fb.guid && fa.parents.includes(fb.guid)) return true;
     return fa.parents.some(p => fb.parents.includes(p));
+}
+
+// ------------------------------------------------------------ seller zoos
+// 06.12. (MrPantone: note the seller when an animal is bought): every market
+// offer's seller zoo is kept by its genome (48 letters, it stays with the
+// animal after the purchase) for 60 days. A storage or park animal bought
+// from zoo X and an offer from zoo X are probably related (another litter of
+// the same parents): such partners rank behind the unrelated ones.
+const SELL_KEY = 'GL.offerSellers', SELL_DAYS = 60, SELL_MAX = 6000;
+let sellers = null;
+const genomeKey = x => GENES.map(g => ((x && x.genes && x.genes[g]) || []).join('')).join('|');
+function sellerMap() {
+    if (!sellers) {
+        try { sellers = JSON.parse(localStorage.getItem(SELL_KEY) || '{}') || {}; } catch (e) { sellers = {}; }
+    }
+    return sellers;
+}
+export function noteSellers(listings) {
+    const m = sellerMap(), now = Date.now();
+    let changed = false;
+    for (const l of listings || []) {
+        if (l.source != 'market' || !l.seller) continue;
+        const k = genomeKey(l);
+        if (k.length < 40) continue;
+        if (!m[k] || m[k][0] != l.seller || now - m[k][1] > 86400000) { m[k] = [String(l.seller), now]; changed = true; }
+    }
+    if (!changed) return;
+    const keep = Object.entries(m).filter(([, v]) => now - v[1] < SELL_DAYS * 86400000)
+        .sort((a, b) => b[1][1] - a[1][1]).slice(0, SELL_MAX);
+    sellers = Object.fromEntries(keep);
+    try { localStorage.setItem(SELL_KEY, JSON.stringify(sellers)); } catch (e) { /* this session only */ }
+}
+// the zoo an animal came from: an offer's own seller, else the one noted
+// when it was on the market
+export function sellerZoo(x) {
+    if (!x) return '';
+    if (x.source == 'market' && x.seller) return String(x.seller);
+    const v = sellerMap()[genomeKey(x)];
+    return v ? v[0] : '';
 }
 
 // ------------------------------------------------------------ partners
@@ -141,9 +182,12 @@ export function partnersFor(l, pool) {
         if (rel === true) continue;
         const p = pairing(l, m);
         const af = ageFactor(l, m);
-        if (p && isFinite(af)) cands.push(Object.assign({ m, famUnknown: rel === null, w: p.score / af }, p));
+        const zl = sellerZoo(l), sameZoo = !!zl && zl == sellerZoo(m);
+        if (p && isFinite(af)) cands.push(Object.assign({ m, famUnknown: rel === null, sameZoo, w: p.score / af }, p));
     }
-    cands.sort((x, y) => (x.famUnknown ? 1 : 0) - (y.famUnknown ? 1 : 0) || y.w - x.w);
+    // unrelated first, then unknown family, last the same seller zoo (06.12.)
+    const rank = c => (c.sameZoo ? 2 : 0) + (c.famUnknown ? 1 : 0);
+    cands.sort((x, y) => rank(x) - rank(y) || y.w - x.w);
     return cands;
 }
 

@@ -108,3 +108,22 @@ export function pairing(a, b) {
     }
     return n ? { score: tot / n, text: parts.join(', ') } : null;
 }
+
+// 06.12. (MrPantone; offer_scan.py dump): animal GUIDs are UUIDv7, the first 48
+// bits are the real time (ms, UTC) the animal was created. Young of one litter
+// lie at most 1 ms apart (12 of 12 litters in MrPantone's park), other litters
+// hours apart; an animal keeps its GUID when it is sold. So two animals of one
+// species created within LITTER_MS are littermates (full siblings), even when
+// the game knows no parents (bought animals, market offers).
+export const LITTER_MS = 5;
+export function guidTime(g) {
+    const h = String(g || '').replace(/-/g, '');
+    if (h.length < 13 || h[12] != '7' || /^0+$/.test(h)) return null;
+    const t = parseInt(h.slice(0, 12), 16);
+    return isFinite(t) && t > 0 ? t : null;
+}
+export function littermates(ga, gb) {
+    if (!ga || !gb || String(ga) == String(gb)) return false;
+    const a = guidTime(ga), b = guidTime(gb);
+    return a != null && b != null && Math.abs(a - b) <= LITTER_MS;
+}
