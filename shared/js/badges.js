@@ -86,13 +86,14 @@ function chipEl(sp, n, filled, vis) {
     const d = document.createElement('div');
     d.style.cssText = `display:flex;align-items:center;justify-content:center;width:${CHIP}px;height:${CHIP}px;margin:0 1px;border-radius:${CHIP}px;`
         + `font-size:10px;font-weight:bold;line-height:${CHIP}px;box-sizing:border-box;`
-        + (filled ? `background:${bg};color:${fg};` : `border:2px solid ${bg};color:#FFFFFF;`);
+        // 06.12. (MrPantone): the badge in the row rim's light colour; light chips get a thin dark edge
+        + (filled ? `background:${bg};color:${fg};` + (/^#F/i.test(bg) ? 'border:1px solid #A8957F;' : '') : `border:2px solid ${/^#F/i.test(bg) ? '#A8957F' : bg};color:#5B4A35;`);
     d.textContent = n ? String(n) : '?';
     return d;
 }
 function wordEl(t, dim) {
     const d = document.createElement('div');
-    d.style.cssText = `padding:0 3px;font-size:10px;font-weight:bold;color:${dim ? '#F3E3C6' : '#FFFFFF'};white-space:nowrap;`;
+    d.style.cssText = `padding:0 3px;font-size:10px;font-weight:bold;color:${dim ? '#8A7660' : '#5B4A35'};white-space:nowrap;`;
     d.textContent = t;
     return d;
 }
@@ -115,7 +116,7 @@ function colourBadge(row, badge, on) {
         cb = document.createElement('div');
         cb.className = COLOUR_CLASS;
         cb.style.cssText = 'position:absolute;z-index:5;display:flex;flex-direction:row;align-items:center;height:19px;padding:0 3px;'
-            + 'border-radius:10px;background:#5B4A35;pointer-events:none;white-space:nowrap;';
+            + 'border-radius:10px;background:#FFF2DD;border:1px solid #CDBBA9;box-sizing:border-box;pointer-events:none;white-space:nowrap;';
         row.appendChild(cb);
     }
     const key = JSON.stringify(c) + (on ? '|L' : '|S');
