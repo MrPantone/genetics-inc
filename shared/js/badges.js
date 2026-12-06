@@ -128,25 +128,38 @@ export function listingOfRow(row, byName) {
     const cands = byName.filter(x => text.includes(x.name)
         && (!fromList || x.source == fromList)
         && text.toLowerCase().includes(String(speciesLabel(x.species)).toLowerCase()));
-    if (cands.length < 2) return cands[0] || null;
+    if (!cands.length) return null;
     // 06.12. (MrPantone: three flamingos all called "MEOW <3" showed the same
-    // badge): same name and species -> the listing whose gene values match
-    // the numbers the row shows (the game rounds down)
-    // numbers per text node (cells sit next to each other without spaces)
+    // badge; Brielle showed 48 % next to 75/75/50/100): the listing must fit
+    // the gene values the row shows (the game rounds down). Several listings
+    // with the same name -> the one that fits; none fits (an older offer with
+    // that name, this one not read yet) -> no badge rather than a wrong one.
     const nums = [];
     const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
     for (let n = w.nextNode(); n; n = w.nextNode()) {
         if (n.parentElement && n.parentElement.closest('.' + BADGE_CLASS)) continue;
         (n.nodeValue.match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
     }
+    // a row that shows no gene percentages (other list layout): old rule
+    if (nums.filter(v => v <= 100).length < 4) return cands[0];
+    let known = 0;
     const fit = x => GENES.reduce((n, g) => {
         const v = x.genes && x.genes[g] && x.genes[g].length
             ? Math.floor(x.genes[g].reduce((s, p) => s + locusValue(p, g), 0) / x.genes[g].length * 100 + 1e-9) : null;
+        if (v != null) known++;
         return n + (v != null && nums.includes(v) ? 1 : 0);
     }, 0);
     // longest name first stays the first rule ("Ali" vs "Alina")
     const top = cands.filter(x => x.name.length == cands[0].name.length);
-    return top.reduce((b, x) => fit(x) > fit(b) ? x : b, top[0]);
+    let best = null, bestFit = -1;
+    for (const x of top) {
+        known = 0;
+        const f = fit(x);
+        if (f > bestFit) { best = x; bestFit = f; }
+        // a listing without gene data (or a row without numbers) keeps the old rule
+        if (known < 4) return top.length < 2 ? x : best;
+    }
+    return bestFit >= 3 ? best : null;
 }
 
 // badge every row; pick(l) returns { text, tone } or null (no change)
