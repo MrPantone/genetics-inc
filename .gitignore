@@ -17,3 +17,4 @@ __pycache__/
 
 # Gene Lab: generated at build time from lua/breedlab.logic.lua
 genelab/lua/genelab.parkread.lua
+helper/flavour_build.py

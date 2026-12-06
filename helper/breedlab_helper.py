@@ -13,6 +13,11 @@ and while the game runs it every 15 s:
   * writes BreedLab's log to breedlab-log.txt plus a growing
     breedlab-log-archive.txt, and colourgenes.txt as a file fallback.
 
+Gene Lab flavour (build_helper.bat genelab): GeneLab-Helper.exe in
+Documents\\GeneLab, reads only Gene Lab's beacon (storage/market pool) and
+writes only the "colourgenes" channel of Gene Lab's own mailbox (GENE_LAB_
+marker); no park table, no pause switch, no log copy.
+
 When the game closes it lets go of the process and waits for the next start.
 Nothing is ever written into the game apart from the mailbox. The old web
 server on 127.0.0.1:47811 is gone (the game UI blocks localhost).
@@ -47,8 +52,25 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.4.0"
-APP = "BreedLab-Helper"
+VERSION = "1.5.0"
+# 06.12. (MrPantone: colour reading as a tool of its own): one program for two
+# mods. The Gene Lab build (build_helper.bat genelab) writes flavour_build.py
+# with NAME = "GeneLab"; from source: --flavour GeneLab. Gene Lab's helper
+# looks for Gene Lab's beacon and mailbox (GENE_LAB_ markers), lives in
+# Documents\GeneLab and does only the colour genes of storage and market
+# animals: no park animals, no log file, no pause switch.
+try:
+    from flavour_build import NAME as FLAVOUR
+except ImportError:
+    FLAVOUR = "BreedLab"
+if "--flavour" in sys.argv:
+    FLAVOUR = sys.argv[sys.argv.index("--flavour") + 1]
+GENELAB = FLAVOUR == "GeneLab"
+if GENELAB:
+    B.set_prefix(b"GENE_LAB_")
+    M.set_prefix(b"GENE_LAB_")
+APP = f"{FLAVOUR}-Helper"
+MOD = "Gene Lab" if GENELAB else "BreedLab"
 GAME = "PlanetZoo2.exe"
 EVERY = 15          # s between refreshes while the game runs
 IDLE = 10           # s between looks for the game
@@ -126,7 +148,7 @@ def documents() -> Path:
     return Path.home() / "Documents"
 
 
-INSTALL_DIR = documents() / "BreedLab"
+INSTALL_DIR = documents() / FLAVOUR
 OLD_DIR = documents() / "_local.projects" / "zoo-auto-mover"
 
 
@@ -259,6 +281,8 @@ class Helper:
     # ---- files
     def control(self) -> str:
         """The pause switch as "<command>|<file time>", or "" without a file."""
+        if GENELAB:
+            return ""
         try:
             word = self.f.control.read_text(encoding="utf-8", errors="replace").strip().split()[0].lower()
             return f"{word}|{int(self.f.control.stat().st_mtime)}"
@@ -424,6 +448,8 @@ class Helper:
     def build(self, read, handle) -> tuple[str, str]:
         regions = T.writable_regions(handle)
         animals = T.read_table(read, self.table) if self.table else []
+        if GENELAB:
+            animals = [None] * 10       # Gene Lab: storage / market animals only, no animal table
         if len(animals) < 10:
             found = T.locate_table(read, regions)
             if not found:
@@ -433,12 +459,14 @@ class Helper:
         lo = T.OFF_GENES + T.GENE_SLOTS["Hidden"]
         hidden = {}
         for a in animals:
+            if a is None:
+                continue
             rec = read(a.address, T.STRIDE)
             if rec:
                 hidden[a.id] = letters(rec[lo:lo + 12])
         b = self._beacon(read, handle, regions)
         if not b:
-            raise NotReady("no BreedLab beacon in memory (BreedLab running, park open?)")
+            raise NotReady(f"no {MOD} beacon in memory ({MOD} running, park open?)")
         beacon = b[1]
         self.write_log(beacon.get("log"))
         lines, n_park = [], 0
@@ -451,7 +479,7 @@ class Helper:
             if h and guid and "?" not in h:
                 lines.append(f"P|{guid}|{h}")
                 n_park += 1
-        if n_park < max(3, len(beacon["animals"]) // 2):
+        if not GENELAB and n_park < max(3, len(beacon["animals"]) // 2):
             self.table = None         # wrong copy or moved: search again next time
             raise NotReady(f"only {n_park} of {len(beacon['animals'])} park animals matched (park still loading?)")
         pool = beacon.get("pool", [])
@@ -566,7 +594,7 @@ class Helper:
                 if not found:
                     found, how = M.find_mailbox(read, regions), "Vollsuche"
                 if not found:
-                    say("no BreedLab mailbox found (yet)")
+                    say(f"no {MOD} mailbox found (yet)")
                     return
                 self.mail_addr, _, self.mail_seq = found
                 self.mail_hint = ([self.mail_addr] + [a for a in self.mail_hint if a != self.mail_addr])[:4]
@@ -669,13 +697,13 @@ def run() -> None:
     _out["files"] = files
     _out["console"] = "--console" in sys.argv or not frozen()
     k32 = ctypes.windll.kernel32
-    mutex = k32.CreateMutexW(None, False, "Local\\BreedLabHelper")
+    mutex = k32.CreateMutexW(None, False, f"Local\\{FLAVOUR}Helper")
     if k32.GetLastError() == 183:          # ERROR_ALREADY_EXISTS
-        say("another BreedLab-Helper is already running - this one quits")
+        say(f"another {APP} is already running - this one quits")
         if frozen() and "--autostart" not in sys.argv:
-            message("BreedLab-Helper laeuft bereits im Hintergrund.")
+            message(f"{APP} laeuft bereits im Hintergrund.")
         return
-    say(f"BreedLab-Helper {VERSION} started, folder {files.dir}")
+    say(f"{APP} {VERSION} started, folder {files.dir}")
     helper = Helper(files)
     while True:
         pm = attach()
@@ -754,7 +782,7 @@ def install() -> None:
     import winreg
     src = Path(sys.executable if frozen() else __file__).resolve()
     if not frozen():
-        message("--install only works with the built BreedLab-Helper.exe", True)
+        message(f"--install only works with the built {APP}.exe", True)
         return
     INSTALL_DIR.mkdir(parents=True, exist_ok=True)
     target = INSTALL_DIR / f"{APP}.exe"
@@ -770,24 +798,24 @@ def install() -> None:
             message(f"Konnte {target} nicht ersetzen - laeuft der Helfer noch?", True)
             return
     taken = []
-    for name in ("breedlab-control.txt", "breedlab-log.txt", "breedlab-log-archive.txt", "colourgenes.txt"):
+    for name in () if GENELAB else ("breedlab-control.txt", "breedlab-log.txt", "breedlab-log-archive.txt", "colourgenes.txt"):
         old, new = OLD_DIR / name, INSTALL_DIR / name
         if old.exists() and not new.exists():
             shutil.copy2(old, new)
             taken.append(name)
     old_pool, new_pool = OLD_DIR / "scan_data" / "pool_colourgenes.json", INSTALL_DIR / "pool_colourgenes.json"
-    if old_pool.exists() and not new_pool.exists():
+    if not GENELAB and old_pool.exists() and not new_pool.exists():
         shutil.copy2(old_pool, new_pool)
         taken.append("pool_colourgenes.json")
     ctl = INSTALL_DIR / "breedlab-control.txt"
-    if not ctl.exists():
+    if not GENELAB and not ctl.exists():
         ctl.write_text("weiter\n", encoding="utf-8")
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, APP, 0, winreg.REG_SZ, f'"{target}" --autostart')
     env = dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1")
     subprocess.Popen([str(target), "--autostart"], cwd=str(INSTALL_DIR), env=env, close_fds=True,
                      creationflags=0x00000008 | 0x00000200)   # DETACHED_PROCESS | NEW_PROCESS_GROUP
-    message(f"BreedLab-Helper {VERSION} ist installiert und laeuft.\n\n"
+    message(f"{APP} {VERSION} ist installiert und laeuft.\n\n"
             f"Ordner: {INSTALL_DIR}\n"
             f"Startet ab jetzt mit Windows und wartet im Hintergrund auf Planet Zoo 2.\n"
             + (f"\nUebernommen aus zoo-auto-mover: {', '.join(taken)}" if taken else ""))
@@ -814,11 +842,11 @@ def main() -> None:
         # double-click on a copy someone passed on: offer to install
         answer = ctypes.windll.user32.MessageBoxW(
             None,
-            f"BreedLab-Helper {VERSION} jetzt installieren?\n\n"
+            f"{APP} {VERSION} jetzt installieren?\n\n"
             f"Ja: nach {INSTALL_DIR} kopieren, mit Windows starten und im Hintergrund "
             f"auf Planet Zoo 2 warten.\n"
             f"Nein: nur jetzt einmal laufen lassen (ohne Autostart).\n\n"
-            f"Die BreedLab-Mod muss im Spiel installiert sein.",
+            f"Die {MOD}-Mod muss im Spiel installiert sein.",
             APP, 0x03 | 0x20)                          # Yes/No/Cancel, question icon
         if answer == 6:                                # Yes
             install()

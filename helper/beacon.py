@@ -34,6 +34,15 @@ MARKER = b"BREEDLAB_BEACON_v1|"
 END = b"BREEDLAB_BEACON_END"
 LOG_HEAD = b"BREEDLAB_LOG|"
 LOG_END = b"\nBREEDLAB_LOG_END"
+
+
+def set_prefix(prefix: bytes) -> None:
+    """Whose beacon: b"BREEDLAB_" (default) or b"GENE_LAB_" (Gene Lab, 06.12.)."""
+    global MARKER, END, LOG_HEAD, LOG_END
+    MARKER = prefix + b"BEACON_v1|"
+    END = prefix + b"BEACON_END"
+    LOG_HEAD = prefix + b"LOG|"
+    LOG_END = b"\n" + prefix + b"LOG_END"
 OUT_DIR = Path(__file__).with_name("scan_data")
 MAX_BEACON = 2 * 1024 * 1024
 

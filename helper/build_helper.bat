@@ -4,6 +4,11 @@ rem Doppelklick genuegt. Das Spiel darf dabei laufen.
 setlocal
 cd /d "%~dp0"
 
+rem "build_helper.bat genelab" baut stattdessen GeneLab-Helper.exe (Dokumente\GeneLab)
+set FLAV=BreedLab
+if /I "%~1"=="genelab" set FLAV=GeneLab
+> flavour_build.py echo NAME = "%FLAV%"
+
 where python >nul 2>nul
 if errorlevel 1 (
     echo Python nicht gefunden. Bitte Python 3 installieren ^(python.org, "Add to PATH"^).
@@ -21,7 +26,7 @@ if errorlevel 1 (
 
 echo.
 echo === Bauen ===
-python -m PyInstaller --noconfirm --clean --onefile --noconsole --name BreedLab-Helper ^
+python -m PyInstaller --noconfirm --clean --onefile --noconsole --name %FLAV%-Helper ^
     --distpath dist --workpath .build --specpath .build breedlab_helper.py
 if errorlevel 1 (
     echo.
@@ -29,23 +34,23 @@ if errorlevel 1 (
     pause
     exit /b 1
 )
-echo Gebaut: %~dp0dist\BreedLab-Helper.exe
+echo Gebaut: %~dp0dist\%FLAV%-Helper.exe
 
 echo.
-choice /C JN /M "Jetzt installieren (Autostart, Ordner Dokumente\BreedLab)"
+choice /C JN /M "Jetzt installieren (Autostart, Ordner Dokumente\%FLAV%)"
 if errorlevel 2 (
     echo Nicht installiert.
     pause
     exit /b 0
 )
 rem a running old helper would block replacing the exe
-taskkill /IM BreedLab-Helper.exe /F >nul 2>nul
+taskkill /IM %FLAV%-Helper.exe /F >nul 2>nul
 timeout /t 2 /nobreak >nul
-"dist\BreedLab-Helper.exe" --install
+"dist\%FLAV%-Helper.exe" --install
 if errorlevel 1 (
     echo Installation fehlgeschlagen. Evtl. hat Defender die exe blockiert ^(siehe README^).
     pause
     exit /b 1
 )
-echo Fertig. Das Git-Bash-Fenster mit colourgenes.py --serve bitte schliessen.
+echo Fertig.
 pause

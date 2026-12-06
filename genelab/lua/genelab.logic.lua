@@ -31,6 +31,9 @@ local call, animalsAPI, toJSON = Logic._call, Logic._animalsAPI, Logic._toJSON
 local Core = nil
 Logic.Init = function(self, oCore)
 	Core = oCore
+	-- an (empty) beacon from boot, so the helper finds it before the
+	-- trade hub is first opened instead of running full memory searches
+	pcall(self.BuildBeacon, self)
 end
 
 -- the park world is live (DarwinWorld activate / deactivate, see core)

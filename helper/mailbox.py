@@ -37,6 +37,15 @@ import pz2_table as T
 HEAD = b"BREEDLAB_MAILBOX_v1|CAP="
 END = b"|BREEDLAB_MAILBOX_END"
 HDR_LEN = len(HEAD) + 8 + 1          # "...CAP=00131072|" = 33 bytes
+
+
+def set_prefix(prefix: bytes) -> None:
+    """Whose mailbox: b"BREEDLAB_" (default) or b"GENE_LAB_" (Gene Lab, 06.12.;
+    same length, so the layout and offsets are the same)."""
+    global HEAD, END, HDR_LEN
+    HEAD = prefix + b"MAILBOX_v1|CAP="
+    END = b"|" + prefix + b"MAILBOX_END"
+    HDR_LEN = len(HEAD) + 8 + 1
 PAY_RE = re.compile(rb"^SEQ=(\d{8})\|LEN=(\d{8})\|ADLER=([0-9a-f]{8})\|")
 
 
