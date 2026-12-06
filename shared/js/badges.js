@@ -5,7 +5,7 @@
 import { GENES, geneValue } from './genetics.js';
 import { speciesLabel, isCash, onMarketScreen, onStorageScreen } from './gameui.js';
 import { fertileShare, placeOf } from './bestmatch.js';
-import { colourTag } from './colour.js';
+import { colourTag, partnerColourTag, youngColourTag } from './colour.js';
 import { tx, txl } from './i18n.js';
 
 export const BADGE_CLASS = 'BL_marketBadge';
@@ -23,7 +23,9 @@ export function badgeFor(l) {
         // 06.12. (MrPantone): where the partner lives (habitat or storage)
         const pl = placeOf(l.best.m);
         const place = pl ? `, ${pl}` : '';
-        return { text: txl`Zucht ${s}% - ${l.best.m.name}${place}${zoo}${old}${colourTag(l)}`, tone };
+        // 06.12. (MrPantone): the partner's colours and the colour chance of the young
+        const pc = partnerColourTag(l.best.m);
+        return { text: txl`Zucht ${s}% - ${l.best.m.name}${pc}${place}${zoo}${old}${colourTag(l)}${youngColourTag(l, l.best.m)}`, tone };
     }
     const vals = GENES.map(g => l.genes[g] ? geneValue(l.genes[g], g) : null).filter(v => v != null);
     if (!vals.length) return null;

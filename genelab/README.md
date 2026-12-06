@@ -37,6 +37,11 @@ play and hands them to Gene Lab. It reads only; the one thing it writes is a
 text block Gene Lab reserves for it (its "mailbox"), never game values.
 Without the helper the badges show the visible colour only.
 
+With the helper, the badge also names the partner's colours ("Rufus
+(carrier 2)") and the chance of a colour in the young ("colour 2 in 25 % of
+young"), and the game's own park animal list (Management > Animals) marks
+every colour carrier ("Carrier 2") next to its species.
+
 ## With BreedLab
 
 BreedLab shows the same badges (and much more). With BreedLab installed,

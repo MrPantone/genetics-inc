@@ -15,8 +15,9 @@ import { val } from './gameui.js';
 import { setSpeciesFacts, noteListName, requestFamily, takeFamilyData, famOf, partnerPool, partnersFor } from './bestmatch.js';
 import { setColourGenes, poolBeaconText } from './colour.js';
 import { decorate, rowSignature, BADGE_CLASS, ROW_SELECTOR } from './badges.js';
+import { markParkList, PARK_ROW, PARK_MARK } from './parklist.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const P = 'GeneLab';
 
 function send(name, ...args) {
@@ -37,6 +38,7 @@ const storageSeen = new Map();  // storage animals seen
 engine.on(P + '_FE_MineData', text => {
     mine = parseMine(text);
     lastSig = '';
+    decorateNow();
 });
 engine.on(P + '_FE_SpeciesInfo', text => {
     setSpeciesFacts(text);
@@ -110,6 +112,12 @@ function decorateNow() {
     catch (e) {
         // next refresh
     }
+    try {
+        markParkList(mine);    // 06.12.: colour marks in the game's park animal list
+    }
+    catch (e) {
+        // next refresh
+    }
 }
 
 // new rows appear when the list loads, scrolls or is filtered: rescan shortly after
@@ -138,6 +146,7 @@ function scheduleScan() {
 
 function watchList() {
     const onChange = () => {
+        if (document.querySelector(PARK_ROW)) decorateNow();
         if (!document.querySelector(ROW_SELECTOR)) return;
         decorateNow();
         scheduleScan();
@@ -146,7 +155,7 @@ function watchList() {
         setInterval(onChange, 2000);
         return;
     }
-    const ours = n => n && n.classList && n.classList.contains(BADGE_CLASS);
+    const ours = n => n && n.classList && (n.classList.contains(BADGE_CLASS) || n.classList.contains(PARK_MARK));
     new MutationObserver(muts => {
         // our own badges never trigger a rescan
         if (muts.every(m => ours(m.target) || [...m.addedNodes, ...m.removedNodes].every(ours))) return;
@@ -161,7 +170,8 @@ if (!window.BreedLabMarketTest && !window.GeneLabLoaded) {
     send(P + '_FE_Mine', 1);
     mineAt = Date.now();
     setInterval(() => {
-        const up = onMarketScreen() || onStorageScreen();
+        // 06.12.: the game's park animal list also wants colours (helper 1.7+)
+        const up = onMarketScreen() || onStorageScreen() || !!document.querySelector(PARK_ROW);
         if (!up) return;
         // the beat for the helper: beacon rebuilt, mailbox read (Lua)
         send(P + '_FE_BeaconTick', 1);

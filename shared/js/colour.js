@@ -102,6 +102,29 @@ export function colourTag(l) {
     return carry || tx(' | keine Farbe');
 }
 
+// 06.12. (MrPantone): the partner's colours too (park animals since helper
+// 1.7, storage animals as before): " (Träger 2)" behind its name
+export function partnerColourTag(m) {
+    const c = m && m.genes ? colourOfListing(m) : null;
+    if (!c) return '';
+    if (c.shows.length) return txl` (zeigt Farbe ${c.shows.join(',')})`;
+    return c.carries.length ? txl` (Träger ${c.carries.join(',')})` : '';
+}
+
+// the best chance of a colour in the young of l and m (recessive: shows x
+// shows 100 %, shows x carrier 50 %, carrier x carrier 25 %), '' when none
+export function youngColourTag(l, m) {
+    const a = colourOfListing(l), b = m && m.genes ? colourOfListing(m) : null;
+    if (!a || !b) return '';
+    const state = (c, n) => (c.shows.includes(n) ? 2 : (c.carries.includes(n) ? 1 : 0));
+    let best = 0, col = 0;
+    for (let n = 1; n <= 6; n++) {
+        const p = state(a, n) * state(b, n) * 25;
+        if (p > best) { best = p; col = n; }
+    }
+    return best ? txl` | Farbe ${col} bei ${best} % der Jungen` : '';
+}
+
 // the storage / market animals as plain lines for the read-only memory
 // beacon (the helper finds their colour genes by these values): genes as 12
 // letters, strand A (first letters, 6) then strand B (second letters, 6).

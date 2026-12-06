@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.6.1"
+VERSION = "1.7.0"
 # 06.12. (MrPantone: read colour genes faster; zoo-auto-mover/pointer_scan.py):
 # a fixed pointer chain from the exe's static data reaches the animal table in
 # a few ms instead of a ~60 s search over all memory. It hit the table over 4
@@ -69,6 +69,13 @@ TABLE_CHAIN = (0x3D09CC0, (0xC86, 0x40, 0x50, 0x0))
 # full search (38 s); it is now saved every 10 min, when the mailbox is found
 # and when the game closes.
 CHAIN_WAIT = 600
+# 06.12. 13:20 (MrPantone: Gene Lab compares park animals with market animals,
+# their colours should show too): every park animal's colour gene also goes
+# out as an "S|<48 visible letters>|<12 colour letters>" line, the form the
+# pages already use for storage / market animals, so a badge can name the
+# partner's colours. Gene Lab reads the park table only through the chain
+# (no 60 s search that would hold up the market colours); without the chain
+# it shows no park colours.
 # 06.12. (MrPantone: colour reading as a tool of its own): one program for two
 # mods. The Gene Lab build (build_helper.bat genelab) writes flavour_build.py
 # with NAME = "GeneLab"; from source: --flavour GeneLab. Gene Lab's helper
@@ -493,7 +500,7 @@ class Helper:
 
     def build(self, read, handle) -> tuple[str, str]:
         regions = T.writable_regions(handle)
-        animals = [] if GENELAB else self._chain_table(read, handle)
+        animals = self._chain_table(read, handle)
         if len(animals) >= 10:
             self.chain_miss = 0.0
             if self.chain_ok != self.exe_stamp:
@@ -502,7 +509,9 @@ class Helper:
             if animals[0].address != self.table:
                 self.table = animals[0].address
                 say(f"animal table at {self.table:#x}: {len(animals)} animals (Zeigerkette)")
-        elif not GENELAB and self.exe_stamp and self.chain_ok == self.exe_stamp:
+        elif GENELAB:
+            animals = []                   # Gene Lab: park colours only through the chain
+        elif self.exe_stamp and self.chain_ok == self.exe_stamp:
             # the chain works on this build: no park loaded yet (main menu) -> wait
             now = time.time()
             if not self.chain_miss:
@@ -513,22 +522,23 @@ class Helper:
             animals = []
         else:
             animals = T.read_table(read, self.table) if self.table else []
-        if GENELAB:
-            animals = [None] * 10       # Gene Lab: storage / market animals only, no animal table
-        if len(animals) < 10:
+        if not GENELAB and len(animals) < 10:
             found = T.locate_table(read, regions)
             if not found:
                 raise NotReady("animal table not found (park loaded?)")
             self.table, animals = found
             say(f"animal table at {self.table:#x}: {len(animals)} animals")
         lo = T.OFF_GENES + T.GENE_SLOTS["Hidden"]
-        hidden = {}
+        hidden, park_s = {}, {}
+        g0 = T.OFF_GENES
         for a in animals:
-            if a is None:
-                continue
             rec = read(a.address, T.STRIDE)
             if rec:
                 hidden[a.id] = letters(rec[lo:lo + 12])
+                # visible genes as the pages key them: V, L, F, I (strand A then B each)
+                vis = letters(rec[g0:g0 + 0x18] + rec[g0 + 0x24:g0 + 0x3C])
+                if "?" not in vis and "?" not in hidden[a.id]:
+                    park_s[vis] = hidden[a.id]
         b = self._beacon(read, handle, regions)
         if not b:
             raise NotReady(f"no {MOD} beacon in memory ({MOD} running, park open?)")
@@ -628,13 +638,15 @@ class Helper:
             if k in pool_now:
                 lines.append(f"S|{k}|{pool_now[k]}")
                 n_pool += 1
+        sent = {k for k, _ in keyed if k in pool_now}
+        lines += [f"S|{k}|{h}" for k, h in park_s.items() if k not in sent]
         text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
         cov = {}
         for k, p in keyed:
             n, f = cov.get(p.get("src", "?"), (0, 0))
             cov[p.get("src", "?")] = (n + 1, f + (1 if k in pool_now else 0))
         self.stats["cov"] = ", ".join(f"{w} {f}/{n}" for w, (n, f) in sorted(cov.items()))
-        return text, f"{n_park} park animals, {n_pool} of {len(pool)} storage/market animals"
+        return text, f"{n_park or len(park_s)} park animals, {n_pool} of {len(pool)} storage/market animals"
 
     # ---- the one write: BreedLab's mailbox
     def deliver(self, pm, read, text: str, ctl: str) -> None:
