@@ -5,7 +5,7 @@
 import { GENES, geneValue, locusValue } from './genetics.js';
 import { speciesLabel, isCash, onMarketScreen, onStorageScreen } from './gameui.js';
 import { fertileShare, placeOf } from './bestmatch.js';
-import { colourBadgeData, chipColour, colourName, MORPH_ON, MORPH_OFF } from './colour.js';
+import { colourBadgeData, chipColour, colourName, morphLabel, MORPH_ON, MORPH_OFF } from './colour.js';
 import { tx, txl } from './i18n.js';
 
 export const BADGE_CLASS = 'BL_marketBadge';
@@ -187,9 +187,9 @@ function colourBadge(row, badge, on, look = '') {
         if (on) {
             // the variants' names: "2 = Leuzistisch"
             const ns = [...new Set([...c.me.shows, ...c.me.carries, ...(c.partner ? c.partner.shows.concat(c.partner.carries) : []), ...(c.young ? [c.young.col] : [])])].sort();
-            const named = ns.map(n => [n, String(colourName(sp, n)).split(':')[0].trim()]).filter(x => x[1]);
+            const named = ns.map(n => [n, morphLabel(String(colourName(sp, n)).split(':')[0].trim())]).filter(x => x[1]);
             if (named.length) els.push(wordEl('| ' + named.map(x => `${x[0]} = ${x[1]}`).join(', '), true));
-            else if (c.me.vis && !c.me.shows.length) els.push(wordEl('| ' + String(c.me.vis).split(':')[0].trim(), true));
+            else if (c.me.vis && !c.me.shows.length) els.push(wordEl('| ' + morphLabel(String(c.me.vis).split(':')[0].trim()), true));
         }
         els.forEach(e => cb.appendChild(e));
     }

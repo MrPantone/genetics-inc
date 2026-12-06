@@ -10,7 +10,7 @@
 // is known.
 import { GENES } from './genetics.js';
 import { plain, translateText, childrenOf, val } from './gameui.js';
-import { tx, txl } from './i18n.js';
+import { tx, txl, isEnglish } from './i18n.js';
 
 const NL = String.fromCharCode(10);
 let fromLua = null;              // Map from the mailbox (via Lua)
@@ -181,6 +181,24 @@ async function readZoopediaColours() {
     return out;
 }
 const short = t => String(t || '').split(':')[0].trim();
+// 06.12. (MrPantone: badge language English, but "4 = Melanistisch"): variant
+// names come from the game in the game's language; with English badges on a
+// German game the usual words are put into English (unknown words stay)
+const MORPH_EN = [
+    [/hypomelanisti?sch/gi, 'Hypomelanistic'], [/amelanisti?sch/gi, 'Amelanistic'], [/melanisti?sch/gi, 'Melanistic'],
+    [/leuzisti?sch|leucisti?sch/gi, 'Leucistic'], [/erythristi?sch/gi, 'Erythristic'], [/xanthisti?sch|xanthisch/gi, 'Xanthic'],
+    [/isabellfarben|isabellinisch/gi, 'Isabelline'], [/gescheckt|geschecktes?/gi, 'Piebald'], [/gestreift/gi, 'Striped'],
+    [/gefleckt/gi, 'Spotted'], [/wei(ß|ss)e?s?/gi, 'White'], [/schwarze?s?/gi, 'Black'], [/goldene?s?/gi, 'Golden'],
+    [/rote?s?\b/gi, 'Red'], [/blaue?s?/gi, 'Blue'], [/graue?s?/gi, 'Grey'], [/braune?s?/gi, 'Brown'],
+    [/blasse?s?/gi, 'Pale'], [/dunkle?s?/gi, 'Dark'], [/helle?s?\b/gi, 'Light'], [/k(ö|oe)nigs/gi, 'King '],
+    [/\bFell\b/g, 'coat'], [/M(ä|ae)hne/g, 'mane'], [/Gefieder/g, 'plumage'], [/Schuppen/g, 'scales'], [/\bund\b/g, 'and'], [/\bmit\b/g, 'with'],
+];
+export function morphLabel(name) {
+    let t = String(name || '');
+    if (!t || !isEnglish()) return t;
+    for (const [re, en] of MORPH_EN) t = t.replace(re, en);
+    return t;
+}
 export const colourName = (sp, n) => ((nameMap()[spKey(sp)] || {})[n] || (zooMap()[zooKey(sp)] || {})[n] || '');
 // the colour positions that are real variants for a species, or null (unknown)
 function realPositions(sp) {
