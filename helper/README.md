@@ -10,7 +10,7 @@ It runs in the background without a window, starts with Windows, waits for
   `colourgenes` and the pause switch `control` from `breedlab-control.txt`,
 - writes `breedlab-log.txt`, `breedlab-log-archive.txt` and `colourgenes.txt`.
 
-Both helpers (BreedLab and Gene Lab) also close the game's crash window
+Both helpers (BreedLab and Genetics Inc.) also close the game's crash window
 (Frontier `crash_reporter.exe` from the Planet Zoo 2 folder) like a click on X,
 once the dump in `%TEMP%\Frontier Developments\Planet Zoo 2\CrashDumps` is
 written. Dumps stay; `helper.log` names each closed window

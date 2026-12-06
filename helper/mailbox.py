@@ -40,7 +40,7 @@ HDR_LEN = len(HEAD) + 8 + 1          # "...CAP=00131072|" = 33 bytes
 
 
 def set_prefix(prefix: bytes) -> None:
-    """Whose mailbox: b"BREEDLAB_" (default) or b"GENE_LAB_" (Gene Lab, 06.12.;
+    """Whose mailbox: b"BREEDLAB_" (default) or b"GENETICS_" (Genetics Inc., 06.12.;
     same length, so the layout and offsets are the same)."""
     global HEAD, END, HDR_LEN
     HEAD = prefix + b"MAILBOX_v1|CAP="

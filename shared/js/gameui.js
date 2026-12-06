@@ -1,4 +1,4 @@
-// Shared helpers for the game's UI data (BreedLab and Gene Lab): DataStore
+// Shared helpers for the game's UI data (BreedLab and Genetics Inc.): DataStore
 // reads, loc strings, species names, prices. Moved out of market.js 06.12.
 import * as DS from '/js/common/core/DataStore.js';
 import { DataStoreCollection } from '/js/common/data/DataStoreCollection.js';

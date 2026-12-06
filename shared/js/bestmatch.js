@@ -1,4 +1,4 @@
-// Shared "best match" (BreedLab and Gene Lab): for an offer or storage
+// Shared "best match" (BreedLab and Genetics Inc.): for an offer or storage
 // animal the best partner among the park and storage animals, by the
 // expected genes of the young, weighted by the fertile time both have left.
 // Family facts (Lua asks the game like "Compare mates") keep parent/child

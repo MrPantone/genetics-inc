@@ -1,4 +1,4 @@
-// Shared genetics (BreedLab and Gene Lab): one copy instead of three
+// Shared genetics (BreedLab and Genetics Inc.): one copy instead of three
 // (market.js, lab.js and planner.js each had their own until 06.12.).
 //
 // Model (confirmed on warthogs and wolves): every gene has 6 loci with two

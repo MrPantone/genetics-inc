@@ -1,4 +1,4 @@
-// Shared reader for the trade screen's animal lists (BreedLab and Gene Lab):
+// Shared reader for the trade screen's animal lists (BreedLab and Genetics Inc.):
 // market offers and Animal Storage have the same row data
 // (hubAnimalsData > animalMarketData|animalStorageData > list > n >
 // geneticIdentities > size|longevity|fertility|immunity > genes > gene0..5).

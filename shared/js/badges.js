@@ -1,4 +1,4 @@
-// Shared badges in the game's market / storage list (BreedLab and Gene Lab).
+// Shared badges in the game's market / storage list (BreedLab and Genetics Inc.).
 // Each row of the game's list gets a small badge in the game's style:
 // "Zucht 82% - Rufus, Wolf Nord | Seller | zeigt Farbe 1" or, without a
 // partner, the gene average. Moved out of market.js 06.12.

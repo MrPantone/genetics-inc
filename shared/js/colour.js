@@ -1,4 +1,4 @@
-// Shared colour reading (BreedLab and Gene Lab): the colour an animal shows
+// Shared colour reading (BreedLab and Genetics Inc.): the colour an animal shows
 // (the game's own list data, at once) and, once the helper has found its
 // hidden colour gene in memory, which colours it carries.
 // Moved out of market.js 06.12.

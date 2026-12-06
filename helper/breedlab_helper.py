@@ -13,9 +13,9 @@ and while the game runs it every 15 s:
   * writes BreedLab's log to breedlab-log.txt plus a growing
     breedlab-log-archive.txt, and colourgenes.txt as a file fallback.
 
-Gene Lab flavour (build_helper.bat genelab): GeneLab-Helper.exe in
-Documents\\GeneLab, reads only Gene Lab's beacon (storage/market pool) and
-writes only the "colourgenes" channel of Gene Lab's own mailbox (GENE_LAB_
+Genetics Inc. flavour (build_helper.bat geneticsinc): GeneticsInc-Helper.exe in
+Documents\\GeneticsInc, reads only Genetics Inc.'s beacon (storage/market pool) and
+writes only the "colourgenes" channel of Genetics Inc.'s own mailbox (GENETICS_
 marker); no park table, no pause switch, no log copy.
 
 When the game closes it lets go of the process and waits for the next start.
@@ -69,18 +69,18 @@ TABLE_CHAIN = (0x3D09CC0, (0xC86, 0x40, 0x50, 0x0))
 # full search (38 s); it is now saved every 10 min, when the mailbox is found
 # and when the game closes.
 CHAIN_WAIT = 600
-# 06.12. 13:20 (MrPantone: Gene Lab compares park animals with market animals,
+# 06.12. 13:20 (MrPantone: Genetics Inc. compares park animals with market animals,
 # their colours should show too): every park animal's colour gene also goes
 # out as an "S|<48 visible letters>|<12 colour letters>" line, the form the
 # pages already use for storage / market animals, so a badge can name the
-# partner's colours. Gene Lab reads the park table only through the chain
+# partner's colours. Genetics Inc. reads the park table only through the chain
 # (no 60 s search that would hold up the market colours); without the chain
 # it shows no park colours.
 # 06.12. (MrPantone: colour reading as a tool of its own): one program for two
-# mods. The Gene Lab build (build_helper.bat genelab) writes flavour_build.py
-# with NAME = "GeneLab"; from source: --flavour GeneLab. Gene Lab's helper
-# looks for Gene Lab's beacon and mailbox (GENE_LAB_ markers), lives in
-# Documents\GeneLab and does only the colour genes of storage and market
+# mods. The Genetics Inc. build (build_helper.bat geneticsinc) writes flavour_build.py
+# with NAME = "GeneticsInc"; from source: --flavour GeneticsInc. Genetics Inc.'s helper
+# looks for Genetics Inc.'s beacon and mailbox (GENETICS_ markers), lives in
+# Documents\GeneticsInc and does only the colour genes of storage and market
 # animals: no park animals, no log file, no pause switch.
 try:
     from flavour_build import NAME as FLAVOUR
@@ -88,12 +88,12 @@ except ImportError:
     FLAVOUR = "BreedLab"
 if "--flavour" in sys.argv:
     FLAVOUR = sys.argv[sys.argv.index("--flavour") + 1]
-GENELAB = FLAVOUR == "GeneLab"
-if GENELAB:
-    B.set_prefix(b"GENE_LAB_")
-    M.set_prefix(b"GENE_LAB_")
+GENETICSINC = FLAVOUR == "GeneticsInc"
+if GENETICSINC:
+    B.set_prefix(b"GENETICS_")
+    M.set_prefix(b"GENETICS_")
 APP = f"{FLAVOUR}-Helper"
-MOD = "Gene Lab" if GENELAB else "BreedLab"
+MOD = "Genetics Inc." if GENETICSINC else "BreedLab"
 GAME = "PlanetZoo2.exe"
 EVERY = 15          # s between refreshes while the game runs
 IDLE = 10           # s between looks for the game
@@ -330,7 +330,7 @@ class Helper:
     # ---- files
     def control(self) -> str:
         """The pause switch as "<command>|<file time>", or "" without a file."""
-        if GENELAB:
+        if GENETICSINC:
             return ""
         try:
             word = self.f.control.read_text(encoding="utf-8", errors="replace").strip().split()[0].lower()
@@ -554,8 +554,8 @@ class Helper:
             if animals[0].address != self.table:
                 self.table = animals[0].address
                 say(f"animal table at {self.table:#x}: {len(animals)} animals (Zeigerkette)")
-        elif GENELAB:
-            animals = []                   # Gene Lab: park colours only through the chain
+        elif GENETICSINC:
+            animals = []                   # Genetics Inc.: park colours only through the chain
         elif self.exe_stamp and self.chain_ok == self.exe_stamp:
             # the chain works on this build: no park loaded yet (main menu) -> wait
             now = time.time()
@@ -567,7 +567,7 @@ class Helper:
             animals = []
         else:
             animals = T.read_table(read, self.table) if self.table else []
-        if not GENELAB and len(animals) < 10:
+        if not GENETICSINC and len(animals) < 10:
             found = T.locate_table(read, regions)
             if not found:
                 raise NotReady("animal table not found (park loaded?)")
@@ -599,7 +599,7 @@ class Helper:
             if h and guid and "?" not in h:
                 lines.append(f"P|{guid}|{h}")
                 n_park += 1
-        if not GENELAB and n_park < max(3, len(beacon["animals"]) // 2):
+        if not GENETICSINC and n_park < max(3, len(beacon["animals"]) // 2):
             self.table = None         # wrong copy or moved: search again next time
             raise NotReady(f"only {n_park} of {len(beacon['animals'])} park animals matched (park still loading?)")
         pool = beacon.get("pool", [])
@@ -1010,17 +1010,17 @@ def install() -> None:
             message(f"Konnte {target} nicht ersetzen - laeuft der Helfer noch?", True)
             return
     taken = []
-    for name in () if GENELAB else ("breedlab-control.txt", "breedlab-log.txt", "breedlab-log-archive.txt", "colourgenes.txt"):
+    for name in () if GENETICSINC else ("breedlab-control.txt", "breedlab-log.txt", "breedlab-log-archive.txt", "colourgenes.txt"):
         old, new = OLD_DIR / name, INSTALL_DIR / name
         if old.exists() and not new.exists():
             shutil.copy2(old, new)
             taken.append(name)
     old_pool, new_pool = OLD_DIR / "scan_data" / "pool_colourgenes.json", INSTALL_DIR / "pool_colourgenes.json"
-    if not GENELAB and old_pool.exists() and not new_pool.exists():
+    if not GENETICSINC and old_pool.exists() and not new_pool.exists():
         shutil.copy2(old_pool, new_pool)
         taken.append("pool_colourgenes.json")
     ctl = INSTALL_DIR / "breedlab-control.txt"
-    if not GENELAB and not ctl.exists():
+    if not GENETICSINC and not ctl.exists():
         ctl.write_text("weiter\n", encoding="utf-8")
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
         winreg.SetValueEx(key, APP, 0, winreg.REG_SZ, f'"{target}" --autostart')

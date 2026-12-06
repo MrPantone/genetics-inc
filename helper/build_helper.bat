@@ -4,10 +4,15 @@ rem Doppelklick genuegt. Das Spiel darf dabei laufen.
 setlocal
 cd /d "%~dp0"
 
-rem "build_helper.bat genelab" baut stattdessen GeneLab-Helper.exe (Dokumente\GeneLab)
+rem "build_helper.bat geneticsinc" baut stattdessen GeneticsInc-Helper.exe (Dokumente\GeneticsInc)
 set FLAV=BreedLab
-if /I "%~1"=="genelab" set FLAV=GeneLab
+if /I "%~1"=="geneticsinc" set FLAV=GeneticsInc
 > flavour_build.py echo NAME = "%FLAV%"
+rem the old Gene Lab helper (working name until 06.12.) leaves: process and autostart
+if "%FLAV%"=="GeneticsInc" (
+    taskkill /IM GeneLab-Helper.exe /F >nul 2>nul
+    reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v GeneLab-Helper /f >nul 2>nul
+)
 
 where python >nul 2>nul
 if errorlevel 1 (

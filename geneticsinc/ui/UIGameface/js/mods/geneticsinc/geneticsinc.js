@@ -1,10 +1,10 @@
-// Gene Lab: badges in the trade hub's market and storage lists.
+// Genetics Inc.: badges in the trade hub's market and storage lists.
 //
 // Each animal in the game's list gets a small badge: its best breeding
 // partner among your park and storage animals with the expected genes of
 // the young ("Zucht 82% - Rufus, Wolf Nord"), and its colour (the colour it
-// shows at once; with the Gene Lab helper running also the colours it
-// carries). Gene Lab only reads: it never buys, sells or moves an animal.
+// shows at once; with the Genetics Inc. helper running also the colours it
+// carries). Genetics Inc. only reads: it never buys, sells or moves an animal.
 //
 // The genetics, list reading, best match, colour and badges are BreedLab's
 // own shared modules (shared/js), copied next to this file at build time.
@@ -17,7 +17,7 @@ import { setColourGenes, poolBeaconText } from './colour.js';
 import { decorate, rowSignature, BADGE_CLASS, ROW_SELECTOR } from './badges.js';
 
 const VERSION = '0.2.0';
-const P = 'GeneLab';
+const P = 'GeneticsInc';
 
 function send(name, ...args) {
     try {
@@ -47,7 +47,7 @@ engine.on(P + '_FE_ColourGenes', text => {
     if (setColourGenes(text)) decorateNow();
 });
 engine.on(P + '_FE_StatusData', text => {
-    window.GeneLabStatus = String(text || '');
+    window.GeneticsIncStatus = String(text || '');
 });
 
 async function readList(path, source) {
@@ -155,8 +155,8 @@ function watchList() {
 }
 
 // BreedLab's page does all this itself: never both
-if (!window.BreedLabMarketTest && !window.GeneLabLoaded) {
-    window.GeneLabLoaded = VERSION;
+if (!window.BreedLabMarketTest && !window.GeneticsIncLoaded) {
+    window.GeneticsIncLoaded = VERSION;
     watchList();
     send(P + '_FE_Mine', 1);
     mineAt = Date.now();

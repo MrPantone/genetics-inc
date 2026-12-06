@@ -1,5 +1,5 @@
 @echo off
-rem Prueft, baut und installiert Gene Lab (die Markt-Abzeichen allein).
+rem Prueft, baut und installiert Genetics Inc. (die Markt-Abzeichen allein).
 rem Doppelklick genuegt. Spiel vorher beenden.
 setlocal
 cd /d "%~dp0"
@@ -13,7 +13,7 @@ if not exist "%BASH%" (
 )
 
 echo === Pruefen ===
-"%BASH%" tools/check_mod.sh genelab
+"%BASH%" tools/check_mod.sh geneticsinc
 if errorlevel 1 (
     echo.
     echo Pruefung fehlgeschlagen - nichts gebaut. Bitte Ausgabe an Claude schicken.
@@ -23,7 +23,7 @@ if errorlevel 1 (
 
 echo.
 echo === Bauen ===
-"%BASH%" tools/build_mod.sh genelab
+"%BASH%" tools/build_mod.sh geneticsinc
 if errorlevel 1 (
     echo.
     echo Build fehlgeschlagen. Bitte Ausgabe an Claude schicken.
@@ -40,20 +40,23 @@ if not errorlevel 1 (
 
 choice /C JN /M "Mod jetzt ins Spiel kopieren"
 if errorlevel 2 (
-    echo Nicht kopiert. Die Mod liegt in genelab\dist\Win64.
+    echo Nicht kopiert. Die Mod liegt in geneticsinc\dist\Win64.
     pause
     exit /b 0
 )
 
-xcopy /E /I /Y "genelab\dist\Win64" "%GAME%\Win64" >nul
+xcopy /E /I /Y "geneticsinc\dist\Win64" "%GAME%\Win64" >nul
 if errorlevel 1 (
     echo Kopieren fehlgeschlagen. Evtl. die .bat per Rechtsklick "Als Administrator ausfuehren".
     pause
     exit /b 1
 )
+rem Gene Lab was the working name until 06.12.: its old copy would load twice
+if exist "%GAME%\Win64\ovldata\GeneLab" rmdir /S /Q "%GAME%\Win64\ovldata\GeneLab"
+if exist "%GAME%\_mods_aus\GeneLab" rmdir /S /Q "%GAME%\_mods_aus\GeneLab"
 if exist "%GAME%\Win64\ovldata\BreedLab" (
     echo.
-    echo Hinweis: BreedLab ist auch installiert. Gene Lab tritt dann zurueck, BreedLab zeigt die Abzeichen.
+    echo Hinweis: BreedLab ist auch installiert. Genetics Inc. tritt dann zurueck, BreedLab zeigt die Abzeichen.
 )
 echo Fertig: Mod installiert.
 echo.

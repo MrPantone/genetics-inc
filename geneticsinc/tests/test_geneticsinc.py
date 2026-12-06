@@ -1,12 +1,12 @@
-"""Runs Gene Lab's Lua against BreedLab's fake game API (lupa).
+"""Runs Genetics Inc.'s Lua against BreedLab's fake game API (lupa).
 
-    python genelab/tests/test_genelab.py genelab/lua
+    python geneticsinc/tests/test_geneticsinc.py geneticsinc/lua
 
 The fake zoo and API are the ones of tests/test_logic.py (its first Lua
-block), plus genes, habitat names and colour morphs. genelab.parkread.lua is
+block), plus genes, habitat names and colour morphs. geneticsinc.parkread.lua is
 generated from breedlab.logic.lua first, as the build does. Checks: the park
 scan lines (habitat names, genes, parents), species facts JSON, the beacon
-pool, the mailbox (GENE_LAB_ marker, colour genes channel) and that Gene Lab
+pool, the mailbox (GENETICS_ marker, colour genes channel) and that Genetics Inc.
 makes no game call that changes anything.
 """
 import os
@@ -34,16 +34,16 @@ src = open(os.path.join(REPO, "tests", "test_logic.py"), encoding="utf-8").read(
 prelude = re.search(r'lua\.execute\(r"""(.*?)"""\)', src, re.S).group(1)
 
 tmp = tempfile.mkdtemp()
-parkread = os.path.join(tmp, "genelab.parkread.lua")
+parkread = os.path.join(tmp, "geneticsinc.parkread.lua")
 subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "extract_lua.py"),
-                os.path.join(REPO, "lua", "breedlab.logic.lua"), parkread, "GeneLab.ParkRead"], check=True)
+                os.path.join(REPO, "lua", "breedlab.logic.lua"), parkread, "GeneticsInc.ParkRead"], check=True)
 
 lua = LuaRuntime(unpack_returned_tuples=True)
 lua.execute(prelude)
 # the game's require finds modules by their lower-case name (as module() stores them)
 lua.execute('''local r = require; require = function(n) return package.loaded[string.lower(n)] or r(n) end''')
 lua.execute(r"""
--- what Gene Lab may call on the animals API: everything that changes the game counts
+-- what Genetics Inc. may call on the animals API: everything that changes the game counts
 writes = {}
 for _, k in ipairs({ "AttemptToSendToTradeCentre", "SetUsingContraceptive", "InstantlySellAnimal", "ReleaseAnimalIntoWild", "RemoveAnimal" }) do
   local A = api.world.GetWorldAPIs().animals
@@ -62,12 +62,12 @@ end
 function A:GetColourMorphInt(id) return id == 3 and 2 or 0 end
 function H:GetHabitatName(h) return "[STRING_LITERAL:Value=|Gehege " .. h .. "|]" end
 """)
-for name in ("genelab.parkread.lua", "genelab.logic.lua"):
-    path = parkread if name == "genelab.parkread.lua" else os.path.join(LUA_DIR, name)
+for name in ("geneticsinc.parkread.lua", "geneticsinc.logic.lua"):
+    path = parkread if name == "geneticsinc.parkread.lua" else os.path.join(LUA_DIR, name)
     code = open(path, encoding="utf-8").read()
-    mod = "GeneLab.ParkRead" if "parkread" in name else "GeneLab.Logic"
+    mod = "GeneticsInc.ParkRead" if "parkread" in name else "GeneticsInc.Logic"
     lua.execute(code.replace("module(...)", 'module("' + mod + '")'))
-lua.execute('Logic = package.loaded["genelab.logic"].oLogic')
+lua.execute('Logic = package.loaded["geneticsinc.logic"].oLogic')
 
 check("no scan while the park is not live", lua.eval("Logic:Scan()"), False)
 lua.execute("Logic:SetParkLive(true)")
@@ -92,11 +92,11 @@ check("species facts JSON", lua.eval("Logic:SpeciesInfoJSON()").startswith("{"),
 lua.execute(r'Logic.sPoolBeacon = "src=market\tkey=a1\tname=Aaron\nsrc=storage\tkey=s1\tname=Lilo"')
 lua.execute("Logic:BuildBeacon()")
 beacon = lua.eval("Logic.sBeacon")
-check("beacon marker", beacon.split("|")[0], "GENE_LAB_BEACON_v1")
-check("beacon pool", "POOL|2\n" in beacon and beacon.endswith("GENE_LAB_BEACON_END\n"), True)
+check("beacon marker", beacon.split("|")[0], "GENETICS_BEACON_v1")
+check("beacon pool", "POOL|2\n" in beacon and beacon.endswith("GENETICS_BEACON_END\n"), True)
 
 mb = lua.eval("Logic.sMailbox")
-check("mailbox marker of BREEDLAB_'s length", (mb[:19], len("GENE_LAB_") == len("BREEDLAB_")), ("GENE_LAB_MAILBOX_v1", True))
+check("mailbox marker of BREEDLAB_'s length", (mb[:19], len("GENETICS_") == len("BREEDLAB_")), ("GENETICS_MAILBOX_v1", True))
 check("mailbox payload at byte 34 (as BreedLab's)", mb[33], ".")
 # write like the helper (mailbox.py): SEQ/LEN/ADLER header, channels
 body = "@@colourgenes|2\nBREEDLAB_COLOURGENES_v1\nS|" + "A" * 48 + "|" + "B" * 12 + "\n@@END"
@@ -112,5 +112,5 @@ got = lua.eval("Logic:BeaconNow()")
 check("colour genes from the mailbox", got is not None and ("S|" + "A" * 48) in got, True)
 
 check("no game call that changes anything", len(lua.eval("writes")), 0)
-print(("%d failed" % fails) if fails else "ALL GENE LAB TESTS PASSED")
+print(("%d failed" % fails) if fails else "ALL Genetics Inc. TESTS PASSED")
 sys.exit(1 if fails else 0)

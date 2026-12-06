@@ -37,7 +37,7 @@ LOG_END = b"\nBREEDLAB_LOG_END"
 
 
 def set_prefix(prefix: bytes) -> None:
-    """Whose beacon: b"BREEDLAB_" (default) or b"GENE_LAB_" (Gene Lab, 06.12.)."""
+    """Whose beacon: b"BREEDLAB_" (default) or b"GENETICS_" (Genetics Inc., 06.12.)."""
     global MARKER, END, LOG_HEAD, LOG_END
     MARKER = prefix + b"BEACON_v1|"
     END = prefix + b"BEACON_END"

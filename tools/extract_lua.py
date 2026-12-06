@@ -1,10 +1,10 @@
-"""Copies BreedLab's read-only park functions into a module for Gene Lab.
+"""Copies BreedLab's read-only park functions into a module for Genetics Inc.
 
     python tools/extract_lua.py <breedlab.logic.lua> <out.lua> <module name>
 
-Gene Lab reads the park animals with exactly BreedLab's code (one source:
-a fix in BreedLab reaches Gene Lab at its next build). The roots below are
-what Gene Lab needs; every function, local helper and Logic.<value> they use
+Genetics Inc. reads the park animals with exactly BreedLab's code (one source:
+a fix in BreedLab reaches Genetics Inc. at its next build). The roots below are
+what Genetics Inc. needs; every function, local helper and Logic.<value> they use
 is copied with them, in the original order. Nothing that moves animals or
 changes the game is a root, and the script refuses to copy any function
 whose body calls one of the game's write calls (WRITE_CALLS).
@@ -14,12 +14,12 @@ import sys
 
 ROOTS = ["_RefreshMembers", "_Facts", "_GenePairs", "_Name", "_HasMorph", "_HabitatName",
          "_SpeciesInfo", "_SpeciesDirect", "FamilyOf", "ReadMailbox", "toJSON"]
-# local helpers Gene Lab's own Lua uses too: handed out as Logic._<name>
+# local helpers Genetics Inc.'s own Lua uses too: handed out as Logic._<name>
 EXPORT = ["call", "callAny", "animalsAPI", "toJSON", "now"]
-# values never copied: Gene Lab sets its own (a second BREEDLAB mailbox
+# values never copied: Genetics Inc. sets its own (a second BREEDLAB mailbox
 # string in memory could be found by the helper instead of the real one)
 SKIP_VALUES = {"sMailbox"}
-# never pulled in, even when referenced (Gene Lab has its own)
+# never pulled in, even when referenced (Genetics Inc. has its own)
 SKIP = {"SetParkLive", "StartPark", "Reset"}
 # game calls that change something: a copied function must not contain them
 WRITE_CALLS = ["AttemptRequestToTransportAnimalToTarget", "SetContraception", "QuickTrade", "QuickRelease",

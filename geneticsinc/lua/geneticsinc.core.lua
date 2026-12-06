@@ -1,18 +1,18 @@
 -----------------------------------------------------------------------
---  GeneLab.Core
+--  GeneticsInc.Core
 --
---  Gene Lab: the market and storage lists of the trade hub get a badge per
+--  Genetics Inc.: the market and storage lists of the trade hub get a badge per
 --  animal with its best breeding partner in your zoo (park and storage,
 --  with the habitat) and its colour (shown colour; carriers with the
---  optional Gene Lab helper). Read only: Gene Lab never moves, sells or
+--  optional Genetics Inc. helper). Read only: Genetics Inc. never moves, sells or
 --  changes an animal.
 --
 --  Boot: a require hook patches game modules when they load (chains with
---  other mods' hooks); the UI overlay (Win64/ovldata/GeneLab/UI) is loaded
+--  other mods' hooks); the UI overlay (Win64/ovldata/GeneticsInc/UI) is loaded
 --  and a hidden probe page proves it serves files; then the trade hub's
---  page (Frontend.html) is swapped for GeneLabFrontend.html, the game's
---  page plus js/mods/genelab/genelab.js. If BreedLab is installed it
---  already shows the same badges: Gene Lab then leaves the page alone.
+--  page (Frontend.html) is swapped for GeneticsIncFrontend.html, the game's
+--  page plus js/mods/geneticsinc/geneticsinc.js. If BreedLab is installed it
+--  already shows the same badges: Genetics Inc. then leaves the page alone.
 --  If any UI step fails the vanilla page is used, so the game always works.
 --
 --  Most of this file follows BreedLab's core (breedlab.core.lua).
@@ -34,11 +34,11 @@ Core.sVersion = "0.1.0"
 Core.sBuild = "__BL_BUILD__"   -- replaced by tools/build_mod.sh (date + source hash)
 Core.bBooted = false
 
-Core.sOverlayName = "GeneLabUI"
-Core.sOverlayPath = "GeneLab/UI/GeneLabUI"
-Core.sProbeAddress = "coui://UIGameface/GeneLab/probe.html"
+Core.sOverlayName = "GeneticsIncUI"
+Core.sOverlayPath = "GeneticsInc/UI/GeneticsIncUI"
+Core.sProbeAddress = "coui://UIGameface/GeneticsInc/probe.html"
 Core.sFrontendPage = "coui://UIGameface/Frontend.html"
-Core.sModFrontend = "coui://UIGameface/GeneLabFrontend.html"
+Core.sModFrontend = "coui://UIGameface/GeneticsIncFrontend.html"
 Core.sOverlayState = "not loaded" -- "loading" | "mapped" | "failed" | "unloaded"
 Core.bProbeOk = false
 Core.oFEUI = nil
@@ -52,7 +52,7 @@ Core.tPatches = {}
 Core.tPatched = {}
 
 local function trace(sMsg)
-	pcall(function() api.debug.Trace("[GeneLab] " .. sMsg) end)
+	pcall(function() api.debug.Trace("[GeneticsInc] " .. sMsg) end)
 end
 Core.Trace = trace
 
@@ -230,7 +230,7 @@ Core._StartProbe = function(self)
 		local ViewWrapper = global.require("UI2.ViewWrapper")
 		local oProbe = ViewWrapper:new()
 		oProbe:Init({
-			sViewName = "GeneLabProbe",
+			sViewName = "GeneticsIncProbe",
 			sViewAddress = self.sProbeAddress,
 			bRenderToScreen = false,
 			bRenderToFullScreen = false,
@@ -292,7 +292,7 @@ end
 
 -----------------------------------------------------------------------
 -- the park world: live flag, and the park scan on the world's own advance
--- (Gene Lab has no page in the park; every nScanEvery seconds it reads the
+-- (Genetics Inc. has no page in the park; every nScanEvery seconds it reads the
 -- park animals for the market page)
 -----------------------------------------------------------------------
 Core._Tick = function(self)
@@ -384,7 +384,7 @@ local function listen(oUI, sEvent, nArgCount, fn)
 end
 
 -- BreedLab shows the same badges (and more): with BreedLab installed and
--- working, Gene Lab stays out of the way
+-- working, Genetics Inc. stays out of the way
 Core._BreedLabActive = function(self)
 	local B = global.package and global.package.loaded and global.package.loaded["breedlab.core"]
 	return type(B) == "table" and B.sOverlayState == "mapped" and B.bProbeOk == true
@@ -470,21 +470,21 @@ Core._TakeOverFrontend = function(self, oUI)
 	end
 end
 
--- argument counts must match the engine.trigger calls in genelab.js
+-- argument counts must match the engine.trigger calls in geneticsinc.js
 Core._OnFrontendReady = function(self, oUI)
 	-- park animals + species facts for the best match
-	listen(oUI, "GeneLab_FE_Mine", 1, function()
+	listen(oUI, "GeneticsInc_FE_Mine", 1, function()
 		local Logic = logic()
 		local bM, sText = pcall(function() return Logic and Logic:MineText() or "" end)
-		self:SendToFE("GeneLab_FE_MineData", bM and sText or "")
+		self:SendToFE("GeneticsInc_FE_MineData", bM and sText or "")
 		local bJ, sJ = pcall(function() return Logic and Logic:SpeciesInfoJSON() or "{}" end)
-		self:SendToFE("GeneLab_FE_SpeciesInfo", bJ and sJ or "{}")
+		self:SendToFE("GeneticsInc_FE_SpeciesInfo", bJ and sJ or "{}")
 	end)
 	-- parents of storage / market animals (like the game's Compare mates)
-	listen(oUI, "GeneLab_FE_Family", 1, function(sIDs)
+	listen(oUI, "GeneticsInc_FE_Family", 1, function(sIDs)
 		local Logic = logic()
 		local bOk, sText = pcall(function() return Logic and Logic:FamilyOf(sIDs) or "" end)
-		self:SendToFE("GeneLab_FE_FamilyData", bOk and sText or ("!error: " .. tostring(sText)))
+		self:SendToFE("GeneticsInc_FE_FamilyData", bOk and sText or ("!error: " .. tostring(sText)))
 	end)
 	-- the offers the helper should look for (beacon pool), and the page's
 	-- 5 s beat: beacon rebuilt, mailbox read, colour genes to the page
@@ -499,24 +499,24 @@ Core._OnFrontendReady = function(self, oUI)
 			if sColour ~= self.sColourFE or self.nColourFE >= 12 then
 				self.sColourFE = sColour
 				self.nColourFE = 0
-				self:SendToFE("GeneLab_FE_ColourGenes", sColour)
+				self:SendToFE("GeneticsInc_FE_ColourGenes", sColour)
 			end
 		end
 	end
-	listen(oUI, "GeneLab_FE_PoolBeacon", 1, function(sText)
+	listen(oUI, "GeneticsInc_FE_PoolBeacon", 1, function(sText)
 		local Logic = logic()
 		if Logic then
 			Logic.sPoolBeacon = string.sub(tostring(sText or ""), 1, 150000)
 		end
 		beat()
 	end)
-	listen(oUI, "GeneLab_FE_BeaconTick", 1, function()
+	listen(oUI, "GeneticsInc_FE_BeaconTick", 1, function()
 		beat()
 	end)
 	-- the page's status line (no game calls)
-	listen(oUI, "GeneLab_FE_Status", 1, function()
+	listen(oUI, "GeneticsInc_FE_Status", 1, function()
 		local Logic = logic()
-		self:SendToFE("GeneLab_FE_StatusData", "Gene Lab " .. self.sVersion .. " (" .. self.sBuild .. ") | park: " .. tostring(self.sTickState)
+		self:SendToFE("GeneticsInc_FE_StatusData", "Genetics Inc. " .. self.sVersion .. " (" .. self.sBuild .. ") | park: " .. tostring(self.sTickState)
 			.. " | beacon: " .. tostring(Logic and Logic.sBeaconState) .. " | mailbox: " .. tostring(Logic and Logic.sMailboxState))
 	end)
 	-- the next page asks for the colour genes again at once
@@ -533,7 +533,7 @@ Core.Boot = function(self)
 	self.bBooted = true
 	self:_InstallRequireHook()
 	local bOk, sErr = pcall(function()
-		self.oLogic = global.require("GeneLab.Logic").oLogic
+		self.oLogic = global.require("GeneticsInc.Logic").oLogic
 		self.oLogic:Init(self)
 	end)
 	if not bOk then

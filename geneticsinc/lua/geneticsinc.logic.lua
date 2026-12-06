@@ -1,13 +1,13 @@
 -----------------------------------------------------------------------
---  GeneLab.Logic
+--  GeneticsInc.Logic
 --
---  Gene Lab only READS the game: the park animals for the market's best
+--  Genetics Inc. only READS the game: the park animals for the market's best
 --  match (with their habitat), species facts, family, and the memory
 --  beacon / mailbox the optional helper uses for colour genes. It never
 --  moves, sells or changes an animal; the only memory written from outside
 --  is its own mailbox string (by the helper).
 --
---  The park read functions come from BreedLab (genelab.parkread.lua is
+--  The park read functions come from BreedLab (geneticsinc.parkread.lua is
 --  generated from breedlab.logic.lua at build time, tools/extract_lua.py).
 -----------------------------------------------------------------------
 local global   = _G
@@ -21,11 +21,11 @@ local math     = global.math
 local string   = global.string
 local table    = global.table
 
-local GeneLabLogic = module(...)
+local GeneticsIncLogic = module(...)
 -- the park read module IS the logic object (its call() checks
--- Logic.bParkLive on that table); this file adds Gene Lab's own functions
-local Logic = global.require("GeneLab.ParkRead")
-GeneLabLogic.oLogic = Logic
+-- Logic.bParkLive on that table); this file adds Genetics Inc.'s own functions
+local Logic = global.require("GeneticsInc.ParkRead")
+GeneticsIncLogic.oLogic = Logic
 local call, animalsAPI, toJSON = Logic._call, Logic._animalsAPI, Logic._toJSON
 
 local Core = nil
@@ -143,18 +143,18 @@ end
 
 -----------------------------------------------------------------------
 -- memory beacon + mailbox for the optional helper (colour genes).
--- Same layout as BreedLab's, own markers ("GENE_LAB_" has the length of
+-- Same layout as BreedLab's, own markers ("GENETICS_" has the length of
 -- "BREEDLAB_", so the helper reads both the same way). The beacon holds
 -- only the storage / market pool the market page sends; park animals'
--- colours are not shown by Gene Lab.
+-- colours are not shown by Genetics Inc.
 -----------------------------------------------------------------------
 Logic.sBeacon = ""
 Logic.nBeaconSeq = 0
 Logic.sPoolBeacon = ""
 Logic.sBeaconState = "not built yet"
 Logic.nMailboxCap = 131072
-Logic.sMailbox = "GENE_LAB_" .. "MAILBOX_v1|CAP=" .. string.format("%08d", Logic.nMailboxCap) .. "|"
-	.. string.rep(".", Logic.nMailboxCap) .. "|GENE_LAB_" .. "MAILBOX_END"
+Logic.sMailbox = "GENETICS_" .. "MAILBOX_v1|CAP=" .. string.format("%08d", Logic.nMailboxCap) .. "|"
+	.. string.rep(".", Logic.nMailboxCap) .. "|GENETICS_" .. "MAILBOX_END"
 Logic.nMailboxSeq = 0
 Logic.sMailboxState = "empty"
 
@@ -168,9 +168,9 @@ Logic.BuildBeacon = function(self)
 		tPool[#tPool + 1] = sLine
 	end
 	self.nBeaconSeq = self.nBeaconSeq + 1
-	self.sBeacon = "GENE_LAB_" .. "BEACON_v1|" .. self.nBeaconSeq .. "|0|0\n"
+	self.sBeacon = "GENETICS_" .. "BEACON_v1|" .. self.nBeaconSeq .. "|0|0\n"
 		.. "POOL|" .. #tPool .. "\n" .. table.concat(tPool, "\n") .. (#tPool > 0 and "\n" or "")
-		.. "GENE_LAB_" .. "BEACON_END\n"
+		.. "GENETICS_" .. "BEACON_END\n"
 	self.sBeaconState = string.format("seq %d, %d pool, %d bytes", self.nBeaconSeq, #tPool, #self.sBeacon)
 end
 

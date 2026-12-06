@@ -28,7 +28,7 @@ rm -rf "$WORK" "$DIST"
 mkdir -p "$WORK/lua" "$OUT"
 
 cp "$SRC"/lua/*.lua "$WORK/lua/"
-# Gene Lab: BreedLab's read-only park functions, generated from
+# Genetics Inc.: BreedLab's read-only park functions, generated from
 # breedlab.logic.lua at every build (tools/extract_lua.py). The file
 # EXTRACT_LUA holds "<path from the repo root> <module name>".
 if [ -f "$SRC/EXTRACT_LUA" ]; then

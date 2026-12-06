@@ -2,7 +2,7 @@
 // Animals, AnimalListItem.js rows). 06.12. (MrPantone): mark the colour
 // carriers in the park table. Needs the helper (1.7+), which sends every
 // park animal's colour gene; without it no marks appear. The list lives in
-// the game's HUD page: BreedLab's lab.js calls this (Gene Lab has no HUD
+// the game's HUD page: BreedLab's lab.js calls this (Genetics Inc. has no HUD
 // page, so it cannot mark this list).
 //
 // The game's list is virtualised and positions its rows itself: the row's
