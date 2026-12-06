@@ -28,10 +28,12 @@ function chip(sp, n, filled) {
     d.style.cssText = `display:flex;align-items:center;justify-content:center;width:${CHIP}px;height:${CHIP}px;margin:0 1px;border-radius:${CHIP}px;`
         + `font-size:11px;font-weight:bold;line-height:${CHIP}px;box-sizing:border-box;`;
     d.style.borderStyle = 'solid';
-    d.style.backgroundColor = filled ? bg : '#FFF2DD';
-    d.style.color = filled ? fg : '#5B4A35';
-    d.style.borderWidth = filled ? (light ? '1px' : '0px') : '2px';
-    d.style.borderColor = light ? '#A8957F' : bg;
+    d.style.backgroundColor = filled ? (light ? '#FFFFFF' : bg) : '#FFF2DD';
+    d.style.color = filled ? fg : (light ? '#9A8A75' : '#5B4A35');
+    d.style.borderWidth = filled ? (light ? '2px' : '0px') : '2px';
+    // 06.12. (MrPantone: white 'shows' and 'carries' looked alike): a light
+    // colour shows as white with a dark rim, carries as a faint pale ring
+    d.style.borderColor = light ? (filled ? '#6B5A45' : '#D9CFC0') : bg;
     d.textContent = String(n);
     return d;
 }

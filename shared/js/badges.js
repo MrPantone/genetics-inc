@@ -110,17 +110,19 @@ function chipEl(sp, n, filled, vis) {
     // property at a time, as the breeding badge does (style.background works
     // there); the game's UI engine dropped them from the cssText string
     d.style.borderStyle = 'solid';
+    // 06.12. (MrPantone: white 'shows' and 'carries' looked alike): a light
+    // colour shows as white with a dark rim, carries as a faint pale ring
     if (filled) {
-        d.style.backgroundColor = bg;
+        d.style.backgroundColor = light ? '#FFFFFF' : bg;
         d.style.color = fg;
-        d.style.borderWidth = light ? '1px' : '0px';
-        d.style.borderColor = light ? '#A8957F' : bg;
+        d.style.borderWidth = light ? '2px' : '0px';
+        d.style.borderColor = light ? '#6B5A45' : bg;
     }
     else {
         d.style.backgroundColor = 'transparent';
-        d.style.color = theme.ink;
+        d.style.color = light ? theme.dim : theme.ink;
         d.style.borderWidth = '2px';
-        d.style.borderColor = light ? '#A8957F' : bg;
+        d.style.borderColor = light ? '#EEE7DC' : bg;
     }
     d.textContent = n ? String(n) : '?';
     return d;
