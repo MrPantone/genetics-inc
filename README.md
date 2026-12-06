@@ -10,6 +10,8 @@ partner is and where it lives, and the colour morphs of both and of their
 young. An optional Windows helper also reveals hidden colour carriers.
 Read-only: Genetics Inc. never buys, sells, moves or changes an animal.
 
+![Genetics Inc. badges in the Animal Market](docs/screenshots/00_cover.png)
+
 Players: download it from Nexus Mods or from this repo's Releases and follow
 [geneticsinc/README.md](geneticsinc/README.md).
 
