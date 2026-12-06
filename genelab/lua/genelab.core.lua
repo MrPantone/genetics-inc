@@ -89,6 +89,18 @@ end
 -- lookup by the lower-cased name missed it, the market page was never
 -- swapped and the trade screen showed no BreedLab button or badges.
 -- Compare the names case-insensitively.
+-- 06.12.: patches for game modules that were loaded without passing our
+-- require hook (e.g. by a script that kept the original require). Runs on
+-- the startup coroutine once all databases are in, and again on demand.
+Core._ApplyPending = function(self)
+	for sKey in global.pairs(self.tPatches) do
+		local tLoaded = self:_FindLoaded(sKey)
+		if type(tLoaded) == "table" then
+			self:_ApplyPatches(sKey, tLoaded)
+		end
+	end
+end
+
 Core._FindLoaded = function(self, sKey)
 	local tLoaded = global.package and global.package.loaded
 	if type(tLoaded) ~= "table" then
@@ -168,6 +180,7 @@ end
 -- Called from the database's AddContentToCall, which the game runs on its
 -- startup coroutine. Bounded, so a broken overlay costs a few seconds once.
 Core.WaitUntilReady = function(self)
+	self:_ApplyPending()
 	if self.bWaited or not self:_CanYield() then
 		return
 	end
