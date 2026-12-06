@@ -386,6 +386,14 @@ export function decorate(listings, pick = badgeFor) {
         if (badge.dataset.t != b.text) { badge.dataset.t = b.text; fill(badge, b.text); }
         else if (moved) { badge.textContent = ''; showLong(badge, false); }
         if (moved) { const cb = row.querySelector('.' + COLOUR_CLASS); if (cb) cb.dataset.k = ''; }
+        // 06.12. (MrPantone: the top row's badge still came up empty): the game's
+        // UI engine sometimes skips painting the text of a badge right at the
+        // list's top edge; write it again a moment later, once per text
+        if (top == '1px' && badge._kicked != badge.dataset.t) {
+            badge._kicked = badge.dataset.t;
+            setTimeout(() => { if (badge.parentElement) { badge.textContent = ''; refreshRow(row); } }, 80);
+            setTimeout(() => { if (badge.parentElement) { badge.textContent = ''; refreshRow(row); } }, 400);
+        }
         const fs = `${badgeOpts.size || 11}px`;
         if (badge.style.fontSize != fs) badge.style.fontSize = fs;
         badge.style.background = b.tone;

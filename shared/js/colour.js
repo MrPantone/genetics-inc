@@ -189,7 +189,7 @@ const MORPH_EN = [
     [/leuzisti?sch|leucisti?sch/gi, 'Leucistic'], [/erythristi?sch/gi, 'Erythristic'], [/xanthisti?sch|xanthisch/gi, 'Xanthic'],
     [/isabellfarben|isabellinisch/gi, 'Isabelline'], [/gescheckt|geschecktes?/gi, 'Piebald'], [/gestreift/gi, 'Striped'],
     [/gefleckt/gi, 'Spotted'], [/wei(ß|ss)e?s?/gi, 'White'], [/schwarze?s?/gi, 'Black'], [/goldene?s?/gi, 'Golden'],
-    [/rote?s?\b/gi, 'Red'], [/blaue?s?/gi, 'Blue'], [/graue?s?/gi, 'Grey'], [/braune?s?/gi, 'Brown'],
+    [/gelbe?s?/gi, 'Yellow'], [/Farbvariante/g, 'colour variant'], [/Farbe\b/g, 'colour'], [/rote?s?\b/gi, 'Red'], [/blaue?s?/gi, 'Blue'], [/graue?s?/gi, 'Grey'], [/braune?s?/gi, 'Brown'],
     [/blasse?s?/gi, 'Pale'], [/dunkle?s?/gi, 'Dark'], [/helle?s?\b/gi, 'Light'], [/k(ö|oe)nigs/gi, 'King '],
     [/\bFell\b/g, 'coat'], [/M(ä|ae)hne/g, 'mane'], [/Gefieder/g, 'plumage'], [/Schuppen/g, 'scales'], [/\bund\b/g, 'and'], [/\bmit\b/g, 'with'],
 ];
