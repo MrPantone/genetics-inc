@@ -2,7 +2,7 @@
 // Each row of the game's list gets a small badge in the game's style:
 // "Zucht 82% - Rufus, Wolf Nord | Seller | zeigt Farbe 1" or, without a
 // partner, the gene average. Moved out of market.js 06.12.
-import { GENES, geneValue } from './genetics.js';
+import { GENES, geneValue, locusValue } from './genetics.js';
 import { speciesLabel, isCash, onMarketScreen, onStorageScreen } from './gameui.js';
 import { fertileShare, placeOf } from './bestmatch.js';
 import { colourTag, partnerColourTag, youngColourTag, MORPH_ON, MORPH_OFF } from './colour.js';
@@ -125,9 +125,28 @@ function clipTop(row) {
 export function listingOfRow(row, byName) {
     const text = rowText(row);
     const fromList = onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : '');
-    return byName.find(x => text.includes(x.name)
+    const cands = byName.filter(x => text.includes(x.name)
         && (!fromList || x.source == fromList)
-        && text.toLowerCase().includes(String(speciesLabel(x.species)).toLowerCase())) || null;
+        && text.toLowerCase().includes(String(speciesLabel(x.species)).toLowerCase()));
+    if (cands.length < 2) return cands[0] || null;
+    // 06.12. (MrPantone: three flamingos all called "MEOW <3" showed the same
+    // badge): same name and species -> the listing whose gene values match
+    // the numbers the row shows (the game rounds down)
+    // numbers per text node (cells sit next to each other without spaces)
+    const nums = [];
+    const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+    for (let n = w.nextNode(); n; n = w.nextNode()) {
+        if (n.parentElement && n.parentElement.closest('.' + BADGE_CLASS)) continue;
+        (n.nodeValue.match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
+    }
+    const fit = x => GENES.reduce((n, g) => {
+        const v = x.genes && x.genes[g] && x.genes[g].length
+            ? Math.floor(x.genes[g].reduce((s, p) => s + locusValue(p, g), 0) / x.genes[g].length * 100 + 1e-9) : null;
+        return n + (v != null && nums.includes(v) ? 1 : 0);
+    }, 0);
+    // longest name first stays the first rule ("Ali" vs "Alina")
+    const top = cands.filter(x => x.name.length == cands[0].name.length);
+    return top.reduce((b, x) => fit(x) > fit(b) ? x : b, top[0]);
 }
 
 // badge every row; pick(l) returns { text, tone } or null (no change)
