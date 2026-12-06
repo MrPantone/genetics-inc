@@ -273,7 +273,7 @@ function badgeTop(row, badge) {
 // names repeat across species (a hyena and a penguin both called Bogosi):
 // the row must also show the listing's species, and come from the same
 // list (market rows: offers, storage rows: storage animals)
-export function listingOfRow(row, byName) {
+export function listingOfRow(row, byName, taken = null) {
     const text = rowText(row);
     const fromList = onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : '');
     const cands = byName.filter(x => text.includes(x.name)
@@ -301,7 +301,15 @@ export function listingOfRow(row, byName) {
     };
     walk(row);
     // shoals (no gene cells): the price tells two shoals of the same name apart
-    if (cands[0].isShoal) return cands.find(x => x.isShoal && x.priceNum != null && nums.includes(x.priceNum)) || cands[0];
+    // 06.12. (MrPantone: two storage shoals both showed 13 animals, one has 20):
+    // storage rows show no price, so same-named shoals go to the rows in list
+    // order, each listing to one row per pass
+    if (cands[0].isShoal) {
+        const free = cands.filter(x => x.isShoal && !(taken && taken.has(x)));
+        const pick = free.find(x => x.priceNum != null && nums.includes(x.priceNum)) || free[0] || cands[0];
+        if (taken) taken.add(pick);
+        return pick;
+    }
     // a row that shows no gene percentages (other list layout): old rule
     if (nums.filter(v => v <= 100).length < 4) return cands[0];
     let known = 0;
@@ -335,9 +343,10 @@ export function decorate(listings, pick = badgeFor) {
     ensureStyle();
     // longest names first, so "Ali" does not match the row of "Alina"
     const byName = listings.filter(x => x.name).sort((a, b) => b.name.length - a.name.length);
+    const taken = new Set();
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
         let l = null;
-        try { l = listingOfRow(row, byName); } catch (e) { l = null; }
+        try { l = listingOfRow(row, byName, taken); } catch (e) { l = null; }
         let badge = row.querySelector('.' + BADGE_CLASS);
         const off = l && badgeOpts[l.source] === false;
         const dropColour = () => { const cb = row.querySelector('.' + COLOUR_CLASS); if (cb) cb.remove(); };
