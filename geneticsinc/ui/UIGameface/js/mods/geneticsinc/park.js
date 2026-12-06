@@ -5,7 +5,7 @@
 import { mountPanel, onSettings, settings, send, log } from './panel.js';
 import { parseMine } from './listings.js';
 import { setColourGenes } from './colour.js';
-import { markParkList, PARK_ROW, PARK_MARK } from './parklist.js';
+import { markParkList, watchParkList, PARK_ROW, PARK_MARK } from './parklist.js';
 
 let mine = [];
 let mineAt = 0;
@@ -35,6 +35,7 @@ function tick() {
     }
     try {
         markParkList(mine);
+        watchParkList(() => { if (settings.parkMarks) markParkList(mine); });
     }
     catch (e) {
         // next tick

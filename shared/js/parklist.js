@@ -89,3 +89,33 @@ export function markParkList(mine, colourOf = colourOfListing) {
         catch (e) { /* next round */ }
     });
 }
+
+// 06.12. (MrPantone: the chips vanished now and then and came back): the game
+// redraws its rows (new values, recycled rows) and drops our chips; the 2 s
+// tick brought them back. Now a change in the list marks again at once.
+// Only the game's own changes count (our chips' nodes are ignored), so our
+// marking never sets off the next one.
+const isMark = n => {
+    for (let i = 0; n && i < 4; i++, n = n.parentElement) if (n.classList && n.classList.contains(PARK_MARK)) return true;
+    return false;
+};
+let watched = null, watcher = null, pending = 0;
+export function watchParkList(run) {
+    const row = document.querySelector(PARK_ROW);
+    const list = row && row.parentElement && (row.parentElement.parentElement || row.parentElement);
+    if (!list || list == watched) return;
+    if (watcher) watcher.disconnect();
+    watched = list;
+    watcher = new MutationObserver(recs => {
+        if (pending) return;
+        const theirs = recs.some(r => !isMark(r.target)
+            && ![...r.addedNodes, ...r.removedNodes].every(isMark));
+        if (!theirs) return;
+        pending = setTimeout(() => {
+            pending = 0;
+            try { run(); } catch (e) { /* next tick */ }
+        }, 30);
+    });
+    watcher.observe(list, { childList: true, subtree: true });
+}
+
