@@ -53,7 +53,21 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.7.4"
+VERSION = "1.8.0"
+# 06.12. (MrPantone: find the pointer chain to the market's offer list;
+# zoo-auto-mover/offer_scan.py chain + check over 2 game starts): the open
+# market page's offers sit in an array of 0xE0-byte entries, the genome copy
+# (V+L, ?, F at +0x24, I at +0x30, hidden colour gene at +0x3C) at entry +0x7C.
+# Read through these chains every round and every 0.5 s peek: no search.
+OFFER_CHAINS = [
+    (0x361C1E0, (0xD8, 0xB50, 0x778)),
+    (0x3A7A668, (0x180, 0xB50, 0x778)),
+    (0x361C1E0, (0xD8, 0x70, 0xB50, 0x778)),
+    (0x3625078, (0x260, 0xD8, 0xB50, 0x778)),
+]
+OFFER_GENOME = 0x7C
+OFFER_STRIDE = 0xE0
+OFFER_MAX = 1024
 # 06.12. (MrPantone: read colour genes faster; zoo-auto-mover/pointer_scan.py):
 # a fixed pointer chain from the exe's static data reaches the animal table in
 # a few ms instead of a ~60 s search over all memory. It hit the table over 4
@@ -307,6 +321,8 @@ class Helper:
         self.f = files
         self.table = None             # address of the animal table
         self.exe_base = 0             # PlanetZoo2.exe in memory (start of the pointer chain)
+        self.offer_chain = 0          # index of the OFFER_CHAINS entry that worked last
+        self.sent_keys: set = set()   # pool keys in the last delivered text
         self.exe_stamp = 0            # its build (PE time stamp)
         self.chain_ok = 0             # build on which the chain found the table (hints.json)
         self.chain_miss = 0.0         # since when the chain finds nothing
@@ -597,6 +613,75 @@ class Helper:
         except Exception:
             return []
 
+    def _offer_list(self, read) -> dict:
+        """The open market page's offers through OFFER_CHAINS: {48 visible
+        letters: 12 hidden letters}; {} if no chain leads to a list."""
+        if not self.exe_base:
+            return {}
+        for n_ch, (rva, offs) in enumerate([OFFER_CHAINS[self.offer_chain]] + OFFER_CHAINS):
+            try:
+                a = self.exe_base + rva
+                for o in offs:
+                    p = read(a, 8)
+                    if not p or len(p) < 8:
+                        a = 0
+                        break
+                    a = struct.unpack("<Q", p)[0] + o
+                p = read(a, 8) if a else None
+                arr = struct.unpack("<Q", p)[0] if p and len(p) == 8 else 0
+                if arr < 0x10000:
+                    continue
+                out, bad = {}, 0
+                for j0 in range(0, OFFER_MAX, 64):
+                    buf = read(arr + j0 * OFFER_STRIDE, 64 * OFFER_STRIDE)
+                    if not buf:
+                        break
+                    for j in range(len(buf) // OFFER_STRIDE):
+                        g = buf[j * OFFER_STRIDE + OFFER_GENOME:j * OFFER_STRIDE + OFFER_GENOME + 0x48]
+                        hid = g[0x3C:0x48]
+                        if len(g) < 0x48 or max(g[:0x3C]) > 3 or max(hid) > 3:
+                            bad += 1
+                            if bad >= 4:
+                                break
+                            continue
+                        vis = g[:0x18] + g[0x24:0x3C]
+                        if sum(1 for x in vis if x) < 6:      # zeroed memory, not a genome
+                            bad += 1
+                            if bad >= 4:
+                                break
+                            continue
+                        bad = 0
+                        k, h = letters(vis), letters(hid)
+                        out[k] = h
+                        # strand order as the page keys it is not proven for
+                        # this copy: also keep both strands swapped (the hidden
+                        # gene's locus pairs stay the same)
+                        sw = lambda x: "".join(x[i + 6:i + 12] + x[i:i + 6] for i in range(0, len(x), 12))
+                        out.setdefault(sw(k), sw(h))
+                    if bad >= 4:
+                        break
+                if out:
+                    if n_ch:
+                        self.offer_chain = n_ch - 1
+                    return out
+            except Exception:
+                continue
+        return {}
+
+    def _take_list(self, read) -> list[str]:
+        """Stores the offer list's colour genes; returns the keys that were new."""
+        t0 = time.time()
+        lst = self._offer_list(read)
+        self.stats["olist_s"] = self.stats.get("olist_s", 0.0) + time.time() - t0
+        with self.lock:
+            new = [k for k in lst if k not in self.pool]
+            for k in new:
+                self.pool[k] = lst[k]
+            if new:
+                self._save_pool()
+        self.stats["olist_n"] = self.stats.get("olist_n", 0) + len(new)
+        return new
+
     def build(self, read, handle) -> tuple[str, str]:
         t0 = time.time()
         regions = T.writable_regions(handle)
@@ -662,6 +747,10 @@ class Helper:
             raise NotReady(f"only {n_park} of {len(beacon['animals'])} park animals matched (park still loading?)")
         pool = beacon.get("pool", [])
         keyed = [("".join(p.get(g, "") for g in B.GENE_KEYS), p) for p in pool]
+        new = set(self._take_list(read))
+        n_list = sum(1 for k, _ in keyed if k in new)
+        if n_list:
+            say(f"Angebotsliste: {n_list} neue Farbgene (Zeigerkette)")
         # 15.11. market offers were left out (0 of 241 found). 16.11.: the
         # installed helper (built before that) found 51 of 51, 111 of 157 and
         # 21 of 25 market offers while their pages were loaded, and the badges
@@ -742,6 +831,7 @@ class Helper:
                 lines.append(f"S|{k}|{pool_now[k]}")
                 n_pool += 1
         sent = {k for k, _ in keyed if k in pool_now}
+        self.sent_keys = sent
         lines += [f"S|{k}|{h}" for k, h in park_s.items() if k not in sent]
         text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
         cov = {}
@@ -827,13 +917,16 @@ class Helper:
                 seen = {w[0] for w in wins}
                 wins += [r for r in T.writable_regions(handle, near - BEACON_NEAR, near + BEACON_NEAR)
                          if r[1] <= 0x200000 and r[0] not in seen]
+            # 1.8: the market page's offer list through its pointer chain
+            self._take_list(read)
             b = B.find_beacon(read, wins)
             if not b or b[1]["seq"] < self.beacon_seq:
                 return False
             with self.lock:
                 for p in b[1].get("pool", []):
                     k = "".join(p.get(g, "") for g in B.GENE_KEYS)
-                    if _stamp(p) > self.peek_mark and k not in self.pool and self._wanted(k, p, time.time()):
+                    if _stamp(p) > self.peek_mark and k not in self.sent_keys \
+                            and (k in self.pool or self._wanted(k, p, time.time())):
                         self.stats["peeks"] += 1
                         return True
         except Exception:
@@ -846,11 +939,12 @@ class Helper:
         if not st["ticks"] or (span < STATS_EVERY and not force):
             return
         say(f"Bilanz {span / 60:.0f} min: {st['ticks']} Runden ({st['peeks']} sofort wegen neuer Seite), je {st['tick_s'] / st['ticks']:.1f} s (Speicherliste {st.get('list_s', 0) / st['ticks']:.2f} s, Beacon {st.get('beacon_s', 0) / st['ticks']:.2f} s); "
+            f"Angebotsliste {st.get('olist_n', 0)} neu ({st.get('olist_s', 0) / max(st['ticks'], 1):.3f} s je Runde); "
             f"Schnellsuche {st['quick_n']}x, {st['quick_s']:.0f} s, {st['quick_found']} gefunden; "
             f"Speichersuche {st['full_n']}x, {st['full_s']:.0f} s, {st['full_found']} gefunden; "
             f"Farbgene bekannt: {st['cov'] or '-'}")
         self.stats.update(t0=time.time(), peeks=0, ticks=0, tick_s=0.0, quick_s=0.0, quick_n=0, quick_found=0,
-                          full_s=0.0, full_n=0, full_found=0, list_s=0.0, beacon_s=0.0)
+                          full_s=0.0, full_n=0, full_found=0, list_s=0.0, beacon_s=0.0, olist_n=0, olist_s=0.0)
         self.save_hints()
 
     def tick(self, pm, read) -> None:
