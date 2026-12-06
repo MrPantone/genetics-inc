@@ -91,17 +91,33 @@ const THEMES = {
 let theme = THEMES[''];
 function chipEl(sp, n, filled, vis) {
     const [bg, fg] = chipColour(sp, n, vis);
+    const light = /^#F/i.test(bg);
     const d = document.createElement('div');
     d.style.cssText = `display:flex;align-items:center;justify-content:center;width:${CHIP}px;height:${CHIP}px;margin:0 1px;border-radius:${CHIP}px;`
-        + `font-size:10px;font-weight:bold;line-height:${CHIP}px;box-sizing:border-box;`
-        // 06.12. (MrPantone): the badge in the row rim's light colour; light chips get a thin dark edge
-        + (filled ? `background:${bg};color:${fg};` + (/^#F/i.test(bg) ? 'border:1px solid #A8957F;' : '') : `border:2px solid ${/^#F/i.test(bg) ? '#A8957F' : bg};color:${theme.ink};`);
+        + `font-size:10px;font-weight:bold;line-height:${CHIP}px;box-sizing:border-box;`;
+    // 06.12. (MrPantone: chips stayed uncoloured in the game): colours set one
+    // property at a time, as the breeding badge does (style.background works
+    // there); the game's UI engine dropped them from the cssText string
+    d.style.borderStyle = 'solid';
+    if (filled) {
+        d.style.backgroundColor = bg;
+        d.style.color = fg;
+        d.style.borderWidth = light ? '1px' : '0px';
+        d.style.borderColor = light ? '#A8957F' : bg;
+    }
+    else {
+        d.style.backgroundColor = 'transparent';
+        d.style.color = theme.ink;
+        d.style.borderWidth = '2px';
+        d.style.borderColor = light ? '#A8957F' : bg;
+    }
     d.textContent = n ? String(n) : '?';
     return d;
 }
 function wordEl(t, dim) {
     const d = document.createElement('div');
-    d.style.cssText = `padding:0 3px;font-size:10px;font-weight:bold;color:${dim ? theme.dim : theme.ink};white-space:nowrap;`;
+    d.style.cssText = 'padding:0 3px;font-size:10px;font-weight:bold;white-space:nowrap;';
+    d.style.color = dim ? theme.dim : theme.ink;
     d.textContent = t;
     return d;
 }
