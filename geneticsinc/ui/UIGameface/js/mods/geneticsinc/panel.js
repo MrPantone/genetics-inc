@@ -14,6 +14,8 @@ import { uiLang } from './i18n.js';
 // 06.12. (MrPantone): the menu in the game's language, or the one chosen under
 // Language (it sets the badges' language too); the log stays English
 const MENU_DE = {
+    "On": "An",
+    "Off": "Aus",
     "Badges in the trade hub": "Badges im Handelszentrum",
     "Badges": "Badges",
     "In the Animal Market": "Im Tierhandel",
@@ -169,7 +171,7 @@ function row(label, ...right) {
     return r;
 }
 function toggle(label, key) {
-    return row(label, pill(settings[key] ? 'On' : 'Off', settings[key], () => {
+    return row(label, pill(settings[key] ? M('On') : M('Off'), settings[key], () => {
         settings[key] = !settings[key];
         changed(`${label} ${settings[key] ? 'on' : 'off'}`);
     }));
