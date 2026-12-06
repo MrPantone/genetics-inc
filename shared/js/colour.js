@@ -97,9 +97,17 @@ export function morphName(l) {
 // badge shows the text between these marks in a span of its own
 export const MORPH_ON = '\u0001', MORPH_OFF = '\u0002';
 
+// a market / storage row whose game morph field says plain colours
+const noVisibleMorph = l => l && typeof l.morph == 'string' && (l.source == 'market' || l.source == 'storage') && !morphName(l);
+
 export function colourTag(l) {
     const c = colourOfListing(l);
     const vis = morphName(l);
+    // 06.12. (MrPantone's cheetahs): AA at a position the species has no colour
+    // variant for shows nothing; the game's own morph field (market and
+    // storage rows have it, '' when plain) is the proof of a visible colour
+    if (c && c.shows.length && noVisibleMorph(l)) return txl` | Gen ${c.shows.join(',')} doppelt` + MORPH_ON + tx(' (keine Farbvariante sichtbar)') + MORPH_OFF
+        + (c.carries.length ? txl` | Träger ${c.carries.join(',')}` : '');
     if (c && c.shows.length) return txl` | zeigt Farbe ${c.shows.join(',')}` + (vis ? MORPH_ON + ` (${vis})` + MORPH_OFF : '');
     const carry = c && c.carries.length ? txl` | Träger ${c.carries.join(',')}` : '';
     if (vis) return txl` | Farbvariante${MORPH_ON + ': ' + vis + MORPH_OFF}` + carry;
@@ -120,8 +128,11 @@ export function partnerColourTag(m) {
 // the best chance of a colour in the young of l and m (recessive: shows x
 // shows 100 %, shows x carrier 50 %, carrier x carrier 25 %), '' when none
 export function youngColourTag(l, m) {
-    const a = colourOfListing(l), b = m && m.genes ? colourOfListing(m) : null;
+    let a = colourOfListing(l), b = m && m.genes ? colourOfListing(m) : null;
     if (!a || !b) return '';
+    // a double gene without a visible variant is no colour for the young
+    if (noVisibleMorph(l)) a = { shows: [], carries: a.carries };
+    if (noVisibleMorph(m)) b = { shows: [], carries: b.carries };
     const state = (c, n) => (c.shows.includes(n) ? 2 : (c.carries.includes(n) ? 1 : 0));
     let best = 0, col = 0;
     for (let n = 1; n <= 6; n++) {
