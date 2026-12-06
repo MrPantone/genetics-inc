@@ -299,6 +299,9 @@ export function colourBadgeData(l, m) {
     }
     const has = x => x && (x.shows.length || x.carries.length || x.vis);
     if (!has(me) && !has(pa) && !young) return null;
+    // 06.12. (MrPantone): this animal has no colour and the young get none:
+    // no colour badge at all (the partner's colours alone say nothing here)
+    if (!me.unknown && !has(me) && !young) return null;
     return { me, partner: pa, young, species: l.species };
 }
 
