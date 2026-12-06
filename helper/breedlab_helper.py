@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.7.2"
+VERSION = "1.7.3"
 # 06.12. (MrPantone: read colour genes faster; zoo-auto-mover/pointer_scan.py):
 # a fixed pointer chain from the exe's static data reaches the animal table in
 # a few ms instead of a ~60 s search over all memory. It hit the table over 4
@@ -147,6 +147,14 @@ STATS_EVERY = 600
 # PEEK s (only its last regions, cheap): an offer with a newer "seen" stamp
 # and no colour yet starts the next refresh at once.
 PEEK = 1.5
+# 06.12. 14:55 (MrPantone: faster): rounds took 3.1 s although the quick search
+# needed 0.1 s. The beacon search waited 3 x 0.5 s whenever Lua had not
+# rebuilt the beacon since the last round (only a NEWER seq was accepted;
+# the same seq is just as good), and the memory list (VirtualQueryEx over the
+# whole address space) was walked up to five times per round and on every
+# peek. Now: the same seq counts, the list is walked once per round, peeks
+# read the hint regions by their remembered size, and PEEK is 0.5 s.
+PEEK = 0.5
 # 18.11. 16:00 (Bilanz 15:43-16:52, market only 70-135 of 211-291 known):
 # (1) one storage animal that is not in memory got a ~100 s full search every
 # 2 min (12x, its storage stamp moved on every storage read), which kept the
@@ -440,11 +448,12 @@ class Helper:
         freed memory can still hold an old copy), then the small allocations,
         full scan as fallback."""
         b = None
+        self.region_size = {rb: rs for rb, rs in regions}
         if self.beacon_hint:
             hint = set(self.beacon_hint)
-            for _ in range(3):
-                b = B.find_beacon(read, [r for r in T.writable_regions(handle) if r[0] in hint])
-                if b and b[1]["seq"] > self.beacon_seq:
+            for k in range(3):
+                b = B.find_beacon(read, [r for r in (regions if k == 0 else T.writable_regions(handle)) if r[0] in hint])
+                if b and b[1]["seq"] >= self.beacon_seq:
                     break
                 b = None
                 time.sleep(0.5)
@@ -460,7 +469,8 @@ class Helper:
                 say(f"Beacon nach {time.time() - t0:.0f} s Vollsuche gefunden")
         if b:
             self.beacon_seq = b[1]["seq"]
-            for rb, rs in T.writable_regions(handle):
+            self.beacon_addr = b[0]
+            for rb, rs in regions:
                 if rb <= b[0] < rb + rs:
                     if rb in self.beacon_hint:
                         self.beacon_hint.remove(rb)
@@ -544,7 +554,9 @@ class Helper:
             return []
 
     def build(self, read, handle) -> tuple[str, str]:
+        t0 = time.time()
         regions = T.writable_regions(handle)
+        self.stats["list_s"] = self.stats.get("list_s", 0.0) + time.time() - t0
         animals = self._chain_table(read, handle)
         if len(animals) >= 10:
             self.chain_miss = 0.0
@@ -584,7 +596,9 @@ class Helper:
                 vis = letters(rec[g0:g0 + 0x18] + rec[g0 + 0x24:g0 + 0x3C])
                 if "?" not in vis and "?" not in hidden[a.id]:
                     park_s[vis] = hidden[a.id]
+        t0 = time.time()
         b = self._beacon(read, handle, regions)
+        self.stats["beacon_s"] = self.stats.get("beacon_s", 0.0) + time.time() - t0
         if not b:
             raise NotReady(f"no {MOD} beacon in memory ({MOD} running, park open?)")
         beacon = b[1]
@@ -756,8 +770,16 @@ class Helper:
         if not self.beacon_hint:
             return False
         try:
-            hint = set(self.beacon_hint)
-            b = B.find_beacon(read, [r for r in T.writable_regions(handle) if r[0] in hint])
+            # every 0.5 s: small hint regions whole, big ones only +-8 MB around the last beacon
+            sizes, near, wins = getattr(self, "region_size", {}), getattr(self, "beacon_addr", 0), []
+            for rb in self.beacon_hint:
+                rs = sizes.get(rb, 0)
+                if 0 < rs <= 16 * 1024 * 1024:
+                    wins.append((rb, rs))
+                elif rs and rb <= near < rb + rs:
+                    lo = max(rb, near - 8 * 1024 * 1024)
+                    wins.append((lo, min(rb + rs, near + 8 * 1024 * 1024) - lo))
+            b = B.find_beacon(read, wins)
             if not b or b[1]["seq"] < self.beacon_seq:
                 return False
             with self.lock:
@@ -775,12 +797,12 @@ class Helper:
         span = time.time() - st["t0"]
         if not st["ticks"] or (span < STATS_EVERY and not force):
             return
-        say(f"Bilanz {span / 60:.0f} min: {st['ticks']} Runden ({st['peeks']} sofort wegen neuer Seite), je {st['tick_s'] / st['ticks']:.1f} s; "
+        say(f"Bilanz {span / 60:.0f} min: {st['ticks']} Runden ({st['peeks']} sofort wegen neuer Seite), je {st['tick_s'] / st['ticks']:.1f} s (Speicherliste {st.get('list_s', 0) / st['ticks']:.2f} s, Beacon {st.get('beacon_s', 0) / st['ticks']:.2f} s); "
             f"Schnellsuche {st['quick_n']}x, {st['quick_s']:.0f} s, {st['quick_found']} gefunden; "
             f"Speichersuche {st['full_n']}x, {st['full_s']:.0f} s, {st['full_found']} gefunden; "
             f"Farbgene bekannt: {st['cov'] or '-'}")
         self.stats.update(t0=time.time(), peeks=0, ticks=0, tick_s=0.0, quick_s=0.0, quick_n=0, quick_found=0,
-                          full_s=0.0, full_n=0, full_found=0)
+                          full_s=0.0, full_n=0, full_found=0, list_s=0.0, beacon_s=0.0)
         self.save_hints()
 
     def tick(self, pm, read) -> None:
