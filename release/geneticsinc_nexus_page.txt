@@ -11,6 +11,12 @@ Genetics Inc. is your zoo's DNA testing lab. Test animals in your park, your sto
 Main file:     GeneticsInc-0.2.0.zip          "Genetics Inc."  (the mod)
 Optional file: GeneticsInc-Helper-1.8.5.zip   "Genetics Inc. Helper (colour carriers, Windows)"
 
+=== FILE DESCRIPTION: optional file "Genetics Inc. Helper" ===
+The DNA test for Genetics Inc.: a small Windows app that reads the hidden colour genes from game memory while you play, so the badges show colour carriers. Read-only, offline, starts with Windows. Needs the Genetics Inc. mod. Install: run the exe and press Install.
+
+=== FILE DESCRIPTION: main file "Genetics Inc." ===
+The mod. Copy the Win64 folder into the Planet Zoo 2 game folder. Works on its own; add the optional helper to see hidden colour carriers.
+
 === CATEGORY / TAGS ===
 Category: Gameplay (or User Interface)
 Tags: Animals, Breeding, Genetics, User Interface, Quality of Life
@@ -49,6 +55,20 @@ Planet Zoo 2 keeps the colour genes hidden from mods. The [b]Genetics Inc. Helpe
 [*]colour marks next to every animal in the game's own animal list (Management > Animals).
 [/list]
 The helper [b]only reads[/b]. The one thing it writes is a text block that the Genetics Inc. mod reserves for it (its "mailbox"), never animals, money or any game value. It does not go online. It starts with Windows, waits quietly for the game and has a small window (desktop shortcut) that shows the connection, a few settings, its log and Uninstall. Without the helper the badges show the visible colour only.
+
+[size=5][b]Helper FAQ[/b][/size]
+[list]
+[*][b]Do I need the helper?[/b] No. Without it you still get the breeding score, the best partner and the visible colours. The helper adds the hidden part: which animals [i]carry[/i] a colour, the partner's colours and the colour chances of the young, and the colour marks in the park animal list.
+[*][b]How does it work?[/b] The game keeps the colour genes in memory but does not hand them to mods. While Planet Zoo 2 runs, the helper looks up each animal that Genetics Inc. lists (park, storage, current market page) in the game's memory, reads its colour gene and passes it to the mod through a small text "mailbox" that the mod sets aside for it. It never writes anything else into the game.
+[*][b]Is it safe?[/b] It only reads, it has no internet connection and it sends nothing anywhere. It does not touch your save files. Everything it keeps is in Documents\GeneticsInc. The full source code is on GitHub.
+[*][b]My antivirus or SmartScreen warns about it.[/b] The exe is built with PyInstaller and is not signed, which some scanners flag by mistake, and reading another program's memory looks suspicious to them. Choose "More info" > "Run anyway", or build it yourself from the source.
+[*][b]Requirements:[/b] Windows 10 or 11, the Genetics Inc. mod. No Python needed. About 23 MB, almost no CPU while it waits for the game.
+[*][b]When do the colours show up?[/b] Usually within a few seconds of opening a market page or your storage. Right after loading a zoo it can take a minute until it has found everything.
+[*][b]Its window[/b] (desktop shortcut "Genetics Inc. Helper") says "Connected" when all is well, with green dots for Planet Zoo 2, the Genetics Inc. mod, the mailbox and the colour genes it knows. "Connecting..." with an orange "mod: not seen yet" means the game is still loading or the mod is not installed: open the trade hub once. An orange "mailbox: not found yet" means it is still searching; give it a moment.
+[*][b]After a game update[/b] the helper may need an update before it finds the colour genes again. The badges keep working without colours in the meantime.
+[*][b]Crash window option:[/b] if Planet Zoo 2 crashes, the helper can close Frontier's crash report window for you once the crash dump is written (the dump stays). Turn it off in the helper window if you want to send reports yourself.
+[*][b]Bug reports:[/b] please attach Documents\GeneticsInc\helper.log.
+[/list]
 
 [size=5][b]Read-only[/b][/size]
 Genetics Inc. never buys, sells, moves or changes an animal and changes no game value. It works in Sandbox and Franchise.
