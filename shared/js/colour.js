@@ -106,8 +106,8 @@ export function colourTag(l) {
     // 06.12. (MrPantone's cheetahs): AA at a position the species has no colour
     // variant for shows nothing; the game's own morph field (market and
     // storage rows have it, '' when plain) is the proof of a visible colour
-    if (c && c.shows.length && noVisibleMorph(l)) return txl` | Gen ${c.shows.join(',')} doppelt` + MORPH_ON + tx(' (keine Farbvariante sichtbar)') + MORPH_OFF
-        + (c.carries.length ? txl` | Träger ${c.carries.join(',')}` : '');
+    // (MrPantone: only real colour variants, so nothing is said about it)
+    if (c && c.shows.length && noVisibleMorph(l)) return c.carries.length ? txl` | Träger ${c.carries.join(',')}` : '';
     if (c && c.shows.length) return txl` | zeigt Farbe ${c.shows.join(',')}` + (vis ? MORPH_ON + ` (${vis})` + MORPH_OFF : '');
     const carry = c && c.carries.length ? txl` | Träger ${c.carries.join(',')}` : '';
     if (vis) return txl` | Farbvariante${MORPH_ON + ': ' + vis + MORPH_OFF}` + carry;

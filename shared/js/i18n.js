@@ -82,8 +82,6 @@ const EN = {
     'Träger {}': 'Carrier {0}',
     ' | Farbe {}': ' | colour {0}',
     ' | Farbvariante{}': ' | colour variant{0}',
-    ' | Gen {} doppelt': ' | gene {0} double',
-    ' (keine Farbvariante sichtbar)': ' (no colour variant visible)',
     'Offene Auswilderungsgruppe: {} Tiere ohne Rolle könnten hinein (Jungtiere und Erwachsene; das beste Junge je Mutter und Geschlecht bleibt).': 'Open release group: {0} animals without a role could join (young and adults; the best young per mother and sex stays).',
     'Offene Auswilderungsgruppe: gerade keine passenden Tiere.': 'Open release group: no suitable animals right now.',
     '{} Tiere in die Gruppe': '{0} animals into the group',
