@@ -215,10 +215,13 @@ export function listingOfRow(row, byName) {
     // numbers per text node (cells sit side by side without spaces); a plain
     // walk: the game's UI engine has no TreeWalker (the call threw and left
     // every row below without a badge)
-    const nums = [];
+    const nums = [], pcts = [];
     const walk = el => {
         for (const n of el.childNodes || []) {
-            if (n.nodeType == 3) (String(n.nodeValue || '').match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
+            if (n.nodeType == 3) {
+                (String(n.nodeValue || '').match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
+                (String(n.nodeValue || '').match(/\d+(?=\s*%)/g) || []).forEach(d => pcts.push(Number(d)));
+            }
             else if (n.nodeType == 1 && n.tagName == 'INPUT') (String(n.value || '').match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
             else if (n.nodeType == 1 && !(n.classList && (n.classList.contains(BADGE_CLASS) || n.classList.contains(COLOUR_CLASS)))) walk(n);
         }
@@ -243,7 +246,12 @@ export function listingOfRow(row, byName) {
         // a listing without gene data (or a row without numbers) keeps the old rule
         if (known < 4) return top.length < 2 ? x : best;
     }
-    return bestFit >= 3 ? best : null;
+    // 06.12. (MrPantone: desert horned vipers had no badge): some species show
+    // only two gene cells (the others "-"), so at most two values can fit;
+    // need as many fits as the row shows gene percentages (at most 3)
+    // (no '%' found in the row's text: one candidate needs 2, several need 3)
+    const need = pcts.length ? Math.max(1, Math.min(3, pcts.length)) : (top.length < 2 ? 2 : 3);
+    return bestFit >= need ? best : null;
 }
 
 // badge every row; pick(l) returns { text, tone } or null (no change)
