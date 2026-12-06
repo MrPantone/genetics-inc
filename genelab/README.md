@@ -3,7 +3,9 @@
 Breeding badges in the trade hub. Every animal in the Animal Market and in
 your Animal Storage gets a small badge:
 
-    Zucht 82% - Rufus, Wolf North | SneakyZoo | carrier 2
+    Breeding 82% - Rufus, Wolf North | SneakyZoo | carrier 2
+
+(German game: "Zucht 82% - ...")
 
 * **82%**: the genes you can expect in the young of this animal and its
   best partner in your zoo (vitality and longevity count twice).

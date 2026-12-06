@@ -1,0 +1,43 @@
+=== TITLE ===
+Gene Lab - Best Breeding Partner and Colour Carriers in the Market
+
+=== BRIEF OVERVIEW (Nexus "summary", max 350 characters) ===
+Every animal in the Animal Market and in your Animal Storage gets a badge: the gene score its young would get with the best partner in your zoo, who that partner is and in which habitat it lives, and its colour. With the optional helper it also shows hidden colour carriers. Read-only: it never buys, sells or moves anything.
+
+=== DESCRIPTION (paste into the BBCode editor) ===
+[size=5][b]Gene Lab[/b][/size]
+[i]See at a glance which market animal fits your zoo best.[/i]
+
+Scrolling through the Animal Market and comparing gene letters by hand is slow. Gene Lab puts one small badge on every offer in the market and on every animal in your storage:
+
+[code]Breeding 82% - Rufus, Wolf North | SneakyZoo | carrier 2[/code]
+
+[list]
+[*][b]82%[/b]: the genes you can expect in the young of this animal and its best partner in your zoo. Vitality and longevity count twice, fertility and immunity once.
+[*][b]Rufus, Wolf North[/b]: that partner and where it lives, a habitat or "storage". Partners come from your park [b]and[/b] your storage. Parents, children and siblings are never suggested, and partners near the end of their fertile years count less.
+[*][b]SneakyZoo[/b]: the selling zoo. Two offers from the same zoo may be siblings.
+[*][b]Colour[/b]: the colour morph the animal shows. With the optional helper also the colours it carries but does not show ("carrier 2"), or "no colour".
+[/list]
+
+[size=4][b]Read-only[/b][/size]
+Gene Lab never buys, sells, moves or changes an animal, and changes no game value. It works in Sandbox and Franchise.
+
+[size=4][b]Colour carriers (optional helper)[/b][/size]
+The game hides the colour genes from mods. [b]GeneLab-Helper.exe[/b] (separate optional file, Windows) reads them from the game's memory while you play and hands them to Gene Lab. It only reads; the one thing it writes is a text block that Gene Lab reserves for it (its "mailbox"), never game values. It starts with Windows, has no window and waits for the game. Without the helper the badges show the visible colour only.
+
+[size=4][b]Install[/b][/size]
+[list=1]
+[*]In Steam: right-click Planet Zoo 2 > Manage > Browse local files.
+[*]Copy the [b]Win64[/b] folder from the zip into that game folder and choose "Replace" / merge. Nothing of the game is overwritten.
+[*]Check that [b]Planet Zoo 2\Win64\ovldata\GeneLab\Main.ovl[/b] exists.
+[*]Start the game. Its one-time "modifications detected" notice is expected.
+[/list]
+Helper (optional): double-click GeneLab-Helper.exe and answer "Yes" to install it (Documents\GeneLab, autostart). Windows Defender may ask once.
+
+Uninstall: delete [b]Planet Zoo 2\Win64\ovldata\GeneLab[/b]. Helper: run [b]GeneLab-Helper.exe --uninstall[/b] and delete Documents\GeneLab.
+
+[size=4][b]With BreedLab[/b][/size]
+BreedLab shows the same badges and plans whole breeding lines. With BreedLab installed, Gene Lab steps aside, so you need only one of the two.
+
+[size=4][b]Deutsch[/b][/size]
+Gene Lab zeigt im Tiermarkt und im Tierlager an jedem Tier den besten Zuchtpartner aus deinem Zoo (Park und Lager, mit Gehege), den erwarteten Genwert der Jungen und die Farbe. Mit dem optionalen Helper auch, welche Farben ein Tier verdeckt traegt. Gene Lab liest nur, es kauft, verkauft und bewegt nichts.
