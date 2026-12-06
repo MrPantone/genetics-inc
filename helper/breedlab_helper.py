@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import ctypes
 import json
+import struct
 import os
 import shutil
 import subprocess
@@ -52,7 +53,13 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.5.0"
+VERSION = "1.6.0"
+# 06.12. (MrPantone: read colour genes faster; zoo-auto-mover/pointer_scan.py):
+# a fixed pointer chain from the exe's static data reaches the animal table in
+# a few ms instead of a ~60 s search over all memory. It hit the table over 4
+# game starts in 2 zoos. A game update can break it: then the content search
+# below takes over as before (pointer_scan.py scan finds the new chain).
+TABLE_CHAIN = (0x3D09CC0, (0xC86, 0x40, 0x50, 0x0))
 # 06.12. (MrPantone: colour reading as a tool of its own): one program for two
 # mods. The Gene Lab build (build_helper.bat genelab) writes flavour_build.py
 # with NAME = "GeneLab"; from source: --flavour GeneLab. Gene Lab's helper
@@ -216,6 +223,7 @@ class Helper:
     def __init__(self, files: Files):
         self.f = files
         self.table = None             # address of the animal table
+        self.exe_base = 0             # PlanetZoo2.exe in memory (start of the pointer chain)
         self.pool: dict[str, str] = {}  # 48 visible gene letters -> hidden gene (never changes)
         self.pool_scan = 0.0
         self.pool_cost = 0.0
@@ -273,6 +281,7 @@ class Helper:
     def new_game(self) -> None:
         """Addresses are only valid for one game process."""
         self.table = None
+        self.exe_base = 0
         self.mail_addr = None
         self.mail_searched = 0.0
         self.last_text = ""
@@ -445,9 +454,35 @@ class Helper:
         except Exception as exc:
             say(f"Speichersuche abgebrochen: {exc.__class__.__name__}: {exc}")
 
+    def _chain_table(self, read, handle) -> list:
+        """The animal table through TABLE_CHAIN, re-read every round (it also
+        follows the table when it grows and moves); [] if the chain is broken."""
+        try:
+            if not self.exe_base:
+                import pymem.process
+                self.exe_base = pymem.process.module_from_name(handle, GAME).lpBaseOfDll
+            a = self.exe_base + TABLE_CHAIN[0]
+            for o in TABLE_CHAIN[1]:
+                p = read(a, 8)
+                if not p or len(p) < 8:
+                    return []
+                a = struct.unpack("<Q", p)[0] + o
+            prev = read(a - T.STRIDE, T.STRIDE)
+            if prev and T.record_valid(prev):      # not the start of a table
+                return []
+            return T.read_table(read, a)
+        except Exception:
+            return []
+
     def build(self, read, handle) -> tuple[str, str]:
         regions = T.writable_regions(handle)
-        animals = T.read_table(read, self.table) if self.table else []
+        animals = [] if GENELAB else self._chain_table(read, handle)
+        if animals:
+            if animals[0].address != self.table:
+                self.table = animals[0].address
+                say(f"animal table at {self.table:#x}: {len(animals)} animals (Zeigerkette)")
+        else:
+            animals = T.read_table(read, self.table) if self.table else []
         if GENELAB:
             animals = [None] * 10       # Gene Lab: storage / market animals only, no animal table
         if len(animals) < 10:
