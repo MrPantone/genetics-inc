@@ -104,7 +104,8 @@ export function colourTag(l) {
     const carry = c && c.carries.length ? txl` | Träger ${c.carries.join(',')}` : '';
     if (vis) return txl` | Farbvariante${MORPH_ON + ': ' + vis + MORPH_OFF}` + carry;
     if (!c) return '';
-    return carry || tx(' | keine Farbe');
+    // 06.12. (MrPantone): no "keine Farbe", it confused more than it told
+    return carry;
 }
 
 // 06.12. (MrPantone): the partner's colours too (park animals since helper
