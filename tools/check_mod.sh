@@ -30,7 +30,7 @@ while IFS= read -r f; do
 	else
 		echo "JS FAIL  ${f#$SRC/}"; node --check "$TMP/check.mjs"; FAIL=1
 	fi
-done < <(find "$SRC/ui" -name '*.js' 2>/dev/null)
+done < <(find "$SRC/ui" "$SRC/shared" -name '*.js' 2>/dev/null)
 rm -rf "$TMP"
 
 # one version everywhere, so a player's log shows which build runs
