@@ -9,7 +9,7 @@
 // page hands them to setColourGenes. Without a helper only the shown colour
 // is known.
 import { GENES } from './genetics.js';
-import { plain, translateText } from './gameui.js';
+import { plain, translateText, childrenOf, val } from './gameui.js';
 import { tx, txl } from './i18n.js';
 
 const NL = String.fromCharCode(10);
@@ -258,4 +258,41 @@ export function chipColour(sp, n, vis = '') {
     const name = (n ? colourName(sp, n) : '') || vis;
     for (const [re, bg, fg] of NAMED) if (re.test(name)) return [bg, fg];
     return [BY_POS[((n || 1) - 1) % 6], '#FFFFFF'];
+}
+
+// 06.12. (MrPantone: do we know every colour variant?): the game's own Zoopedia
+// lists each species' colour variants (Zoopedia > Animals > <species> >
+// Colourmorphs > Variation_N: label, description, sortField, isLocked).
+// Diagnosis first: is it loaded outside the Zoopedia, and does Variation_N
+// match our colour N (compared with the names learned from visible animals)?
+// Returns one log line (German, the log is German).
+export async function zoopediaColourDiagnosis() {
+    const species = await childrenOf(['Zoopedia', 'Animals'], 2000);
+    if (!species.length) return 'Zoopedia (Diagnose): keine Daten (Zoopedia > Animals leer).';
+    let withMorphs = 0;
+    const samples = [], checks = [];
+    const learned = nameMap();
+    for (const ctx of species) {
+        const id = String(ctx[ctx.length - 1]);
+        const morphs = await childrenOf(ctx.concat('Colourmorphs'), 500);
+        if (!morphs.length) continue;
+        withMorphs++;
+        const list = morphs.map(m => ({
+            key: String(m[m.length - 1]),
+            label: plain(translateText(String(val(m, 'label') || ''))),
+            sort: val(m, 'sortField'),
+            locked: val(m, 'isLocked'),
+        }));
+        if (samples.length < 6) samples.push(`${id}: ` + list.map(x => `${x.key}(${x.sort})=${x.label}${x.locked ? ' [gesperrt]' : ''}`).join(', '));
+        // compare with what was learned for this species (keys: lower-case species text)
+        for (const [sp, names] of Object.entries(learned)) {
+            if (!sp.includes(id.toLowerCase().replace(/^animal_/, '')) && !id.toLowerCase().includes(sp)) continue;
+            for (const [n, nm] of Object.entries(names)) {
+                const hit = list.find(x => x.label && String(nm).split(':')[0].trim() == x.label.split(':')[0].trim());
+                checks.push(`${id} Farbe ${n} "${String(nm).split(':')[0]}" = ${hit ? hit.key + ' (sort ' + hit.sort + ')' : 'nicht gefunden'}`);
+            }
+        }
+    }
+    const known = Object.keys(learned).join(',') || '-';
+    return `Zoopedia (Diagnose): ${species.length} Arten, ${withMorphs} mit Farbvarianten | Beispiele: ${samples.join(' ; ') || '-'} | Abgleich mit gelernten Farben: ${checks.slice(0, 12).join(' ; ') || '-'} | gelernt fuer: ${known}`;
 }
