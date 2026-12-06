@@ -15,7 +15,7 @@ your Animal Storage gets a small badge:
 * **SneakyZoo**: the selling zoo (two offers from one zoo may be siblings).
 * **colour**: the colour morph the animal shows. With the optional Genetics Inc.
   helper running, also the colours it carries but does not show
-  ("carrier 2") or "no colour".
+  ("carrier 2").
 
 Genetics Inc. only reads. It never buys, sells, moves or changes an animal.
 
@@ -39,9 +39,29 @@ Without the helper the badges show the visible colour only.
 
 With the helper, the badge also names the partner's colours ("Rufus
 (carrier 2)") and the chance of a colour in the young ("colour 2 in 25 % of
-young"). (BreedLab also marks every colour carrier in the game's own park
-animal list; that list lives in the park's HUD page, which Genetics Inc. leaves
-alone.)
+young"), and the game's own park animal list (Management > Animals) marks
+every colour carrier.
+
+Install the helper: double-click `GeneticsInc-Helper.exe` and press
+**Install**. It copies itself to `Documents\GeneticsInc`, starts with Windows
+(it waits quietly for Planet Zoo 2) and puts a shortcut on the desktop and in
+the Start menu. The shortcut opens its window: whether the helper, the game,
+the mod and the mailbox are connected, how many colour genes it knows,
+Start / Stop, a few settings, the helper log and Uninstall.
+
+## The Genetics Inc. button
+
+A small logo button at the top right, in the park and in the trade hub,
+opens the settings menu:
+
+* **Display**: badges in the market / in storage, partner name, partner's
+  habitat, selling zoo, colour morphs; partners from park and storage, park
+  only or storage only; hide badges below a score; the scores for green and
+  orange; text size; badge language (game, English, Deutsch); colour marks
+  in the park animal list. Kept across game starts.
+* **Log**: what Genetics Inc. did, in English (park scans, market pages,
+  helper colour genes, settings). "Copy" puts it on the clipboard.
+* **Status**: the helper connection and the park scan.
 
 ## With BreedLab
 

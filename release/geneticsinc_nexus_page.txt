@@ -22,6 +22,9 @@ Scrolling through the Animal Market and comparing gene letters by hand is slow. 
 [size=4][b]Read-only[/b][/size]
 Genetics Inc. never buys, sells, moves or changes an animal, and changes no game value. It works in Sandbox and Franchise.
 
+[size=4][b]Settings menu[/b][/size]
+A small logo button at the top right, in the park and in the trade hub, opens the settings menu: choose what the badges show (partner, habitat, selling zoo, colours), where partners come from (park, storage or both), hide badges below a score, set the green and orange scores, the text size and the badge language. A Log tab shows in English what Genetics Inc. did (copy it with one click), a Status tab shows the helper connection.
+
 [size=4][b]Colour carriers (optional helper)[/b][/size]
 The game hides the colour genes from mods. [b]GeneticsInc-Helper.exe[/b] (separate optional file, Windows) reads them from the game's memory while you play and hands them to Genetics Inc. It only reads; the one thing it writes is a text block that Genetics Inc. reserves for it (its "mailbox"), never game values. It starts with Windows, has no window and waits for the game. Without the helper the badges show the visible colour only.
 
@@ -32,9 +35,9 @@ The game hides the colour genes from mods. [b]GeneticsInc-Helper.exe[/b] (separa
 [*]Check that [b]Planet Zoo 2\Win64\ovldata\GeneticsInc\Main.ovl[/b] exists.
 [*]Start the game. Its one-time "modifications detected" notice is expected.
 [/list]
-Helper (optional): double-click GeneticsInc-Helper.exe and answer "Yes" to install it (Documents\GeneticsInc, autostart). Windows Defender may ask once.
+Helper (optional): double-click GeneticsInc-Helper.exe and press [b]Install[/b]. It copies itself to Documents\GeneticsInc, starts with Windows and adds a desktop shortcut that opens its window (connection state, settings, log). Windows SmartScreen may ask once (the exe is not signed).
 
-Uninstall: delete [b]Planet Zoo 2\Win64\ovldata\GeneticsInc[/b]. Helper: run [b]GeneticsInc-Helper.exe --uninstall[/b] and delete Documents\GeneticsInc.
+Uninstall: delete [b]Planet Zoo 2\Win64\ovldata\GeneticsInc[/b]. Helper: open its window from the desktop shortcut, press [b]Uninstall[/b], then delete Documents\GeneticsInc.
 
 [size=4][b]With BreedLab[/b][/size]
 BreedLab shows the same badges and plans whole breeding lines. With BreedLab installed, Genetics Inc. steps aside, so you need only one of the two.

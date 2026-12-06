@@ -29,6 +29,18 @@ builds `helper\dist\BreedLab-Helper.exe` and, after a J/N question, installs it:
   cache from `zoo-auto-mover` (only if not there yet),
 - adds the autostart entry `HKCU\...\Run\BreedLab-Helper` and starts it.
 
+## Genetics Inc. flavour
+
+`helper\build_helper.bat geneticsinc` builds `GeneticsInc-Helper.exe` (logo
+icon). It reads only Genetics Inc.'s beacon and writes only Genetics Inc.'s
+mailbox (`GENETICS_` markers). A double-click opens its English window
+(`helper_gui.py`, tkinter): outside `Documents\GeneticsInc` Install (copy,
+autostart, desktop + Start menu shortcut) or Run once; installed: the
+connection state from `status.json` (written by the background helper every
+round), Start / Stop, settings (`settings.json`: start with Windows, shortcut,
+close the crash window), open folder / log, Uninstall. The autostart entry
+runs it with `--autostart` (no window). `--gui` opens the window from source.
+
 ## Passing it on
 
 Give others only `helper\dist\BreedLab-Helper.exe`. A double-click outside
