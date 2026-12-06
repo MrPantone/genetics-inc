@@ -99,7 +99,7 @@ CHAIN_WAIT = 600
 try:
     from flavour_build import NAME as FLAVOUR
 except ImportError:
-    FLAVOUR = "BreedLab"
+    FLAVOUR = "GeneticsInc"   # this repo: Genetics Inc. by default
 if "--flavour" in sys.argv:
     FLAVOUR = sys.argv[sys.argv.index("--flavour") + 1]
 GENETICSINC = FLAVOUR == "GeneticsInc"

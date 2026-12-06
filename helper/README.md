@@ -1,74 +1,43 @@
-# BreedLab-Helper
+# Genetics Inc. Helper
 
-Small Windows add-on for BreedLab (successor of `zoo-auto-mover/colourgenes.py --serve`).
-It runs in the background without a window, starts with Windows, waits for
-`PlanetZoo2.exe` and, while the game runs, every 15 s:
+Optional Windows add-on for the Genetics Inc. mod. It runs in the background
+(no window, starts with Windows), waits for `PlanetZoo2.exe` and, while the
+game runs:
 
-- **reads** the animal table and the BreedLab beacon (read-only) and finds the
-  hidden colour gene of every park, storage and market animal,
-- writes **only** into BreedLab's own memory mailbox (`mailbox.py`): channel
-  `colourgenes` and the pause switch `control` from `breedlab-control.txt`,
-- writes `breedlab-log.txt`, `breedlab-log-archive.txt` and `colourgenes.txt`.
+- **reads** the Genetics Inc. beacon (the storage and market animals the mod
+  lists) and finds each animal's hidden colour gene in the game's memory
+  (`pz2_table.py`, pointer chains first, content search as fallback),
+- writes **only** into Genetics Inc.'s own memory mailbox (`mailbox.py`,
+  channel `colourgenes`), never game values,
+- optionally closes the game's crash report window after a crash
+  (`crash_reporter.exe` from the Planet Zoo 2 folder) once the dump is
+  written; the dumps stay.
 
-Both helpers (BreedLab and Genetics Inc.) also close the game's crash window
-(Frontier `crash_reporter.exe` from the Planet Zoo 2 folder) like a click on X,
-once the dump in `%TEMP%\Frontier Developments\Planet Zoo 2\CrashDumps` is
-written. Dumps stay; `helper.log` names each closed window
-("Absturzfenster geschlossen").
-
-When the game closes, the helper lets go of it and waits for the next start
-(it uses almost no CPU while waiting). No web server any more.
+When the game closes it lets go and waits for the next start.
 
 ## Build and install
 
-Double-click `helper\build_helper.bat`. It installs `pymem numpy pyinstaller`,
-builds `helper\dist\BreedLab-Helper.exe` and, after a J/N question, installs it:
+`helper\build_helper.bat` installs `pymem numpy pyinstaller`, builds
+`helper\dist\GeneticsInc-Helper.exe` and offers to install it. From source:
+`python breedlab_helper.py --gui` (window) or `python breedlab_helper.py`
+(background).
 
-- copies the exe to `Documents\BreedLab\`,
-- takes over `breedlab-control.txt`, the logs, `colourgenes.txt` and the pool
-  cache from `zoo-auto-mover` (only if not there yet),
-- adds the autostart entry `HKCU\...\Run\BreedLab-Helper` and starts it.
+A double-click on the exe opens its window: outside `Documents\GeneticsInc`
+**Install** (copy, autostart, desktop and Start menu shortcut) or run once;
+installed: connection state (`status.json`), Start / Stop, settings
+(`settings.json`: start with Windows, shortcut, close the crash window),
+open folder / log, **Uninstall**. The autostart entry runs it with
+`--autostart`. Windows SmartScreen warns once: the exe is not signed.
 
-## Genetics Inc. flavour
-
-`helper\build_helper.bat geneticsinc` builds `GeneticsInc-Helper.exe` (logo
-icon). It reads only Genetics Inc.'s beacon and writes only Genetics Inc.'s
-mailbox (`GENETICS_` markers). A double-click opens its English window
-(`helper_gui.py`, tkinter): outside `Documents\GeneticsInc` Install (copy,
-autostart, desktop + Start menu shortcut) or Run once; installed: the
-connection state from `status.json` (written by the background helper every
-round), Start / Stop, settings (`settings.json`: start with Windows, shortcut,
-close the crash window), open folder / log, Uninstall. The autostart entry
-runs it with `--autostart` (no window). `--gui` opens the window from source.
-
-## Passing it on
-
-Give others only `helper\dist\BreedLab-Helper.exe`. A double-click outside
-`Documents\BreedLab` asks: Yes = install (copy, autostart, start), No = run
-once without autostart. The BreedLab mod must be installed in the game. Expect
-the SmartScreen warning "unknown publisher" (the exe is not signed).
-
-Uninstall: `BreedLab-Helper.exe --uninstall` or `helper\uninstall_helper.bat` (stops it, removes autostart, keeps the files).
-
-## Files (all in `Documents\BreedLab\`)
+## Files (in `Documents\GeneticsInc`)
 
 | file | what |
 |---|---|
-| `breedlab-control.txt` | pause switch: `pause` or `weiter` |
-| `breedlab-log.txt` | BreedLab's current log (last 400 lines) |
-| `breedlab-log-archive.txt` | every log line ever seen |
-| `colourgenes.txt` | last colour gene export |
-| `helper.log` | what the helper itself did (attach, mailbox writes, errors) |
+| `helper.log` | what the helper did |
+| `status.json` | connection state for the window |
+| `settings.json` | the window's settings |
+| `hints.json` | where it found the table and mailbox last time (faster next start) |
+| `colourgenes.txt`, `pool_colourgenes.json` | last colour genes found |
 
-## Windows Defender
-
-A self-built PyInstaller exe that reads and writes another process's memory
-can be flagged as suspicious ("Trojan:Win32/Wacatac" and similar false
-positives). If that happens: Windows Security -> Virus & threat protection ->
-Protection history -> allow the file, or add `Documents\BreedLab` and
-`breedlab\helper\dist` as exclusions.
-
-## Testing without building
-
-    cd helper
-    python breedlab_helper.py --console --data C:\temp\bl-test
+The same program also builds BreedLab's helper (`build_helper.bat breedlab`);
+`FLAVOUR` in `breedlab_helper.py` switches markers, folder and duties.

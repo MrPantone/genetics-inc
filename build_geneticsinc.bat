@@ -1,32 +1,32 @@
 @echo off
-rem Prueft, baut und installiert Genetics Inc. (die Markt-Abzeichen allein).
-rem Doppelklick genuegt. Spiel vorher beenden.
+rem Checks, builds and installs Genetics Inc. Close the game first.
+rem Needs Git Bash and the toolchain (see CONTRIBUTING.md).
 setlocal
 cd /d "%~dp0"
 set "BASH=C:\Program Files\Git\bin\bash.exe"
 set "GAME=C:\Program Files (x86)\Steam\steamapps\common\Planet Zoo 2"
 
 if not exist "%BASH%" (
-    echo Git Bash nicht gefunden: %BASH%
+    echo Git Bash not found: %BASH%
     pause
     exit /b 1
 )
 
-echo === Pruefen ===
+echo === Checks ===
 "%BASH%" tools/check_mod.sh geneticsinc
 if errorlevel 1 (
     echo.
-    echo Pruefung fehlgeschlagen - nichts gebaut. Bitte Ausgabe an Claude schicken.
+    echo Checks failed - nothing built.
     pause
     exit /b 1
 )
 
 echo.
-echo === Bauen ===
+echo === Build ===
 "%BASH%" tools/build_mod.sh geneticsinc
 if errorlevel 1 (
     echo.
-    echo Build fehlgeschlagen. Bitte Ausgabe an Claude schicken.
+    echo Build failed.
     pause
     exit /b 1
 )
@@ -34,42 +34,37 @@ if errorlevel 1 (
 echo.
 tasklist /FI "IMAGENAME eq PlanetZoo2.exe" | find /I "PlanetZoo2.exe" >nul
 if not errorlevel 1 (
-    echo Planet Zoo 2 laeuft noch - bitte beenden und dann eine Taste druecken.
+    echo Planet Zoo 2 is still running - close it, then press a key.
     pause
 )
 
-choice /C JN /M "Mod jetzt ins Spiel kopieren"
+choice /C YN /M "Copy the mod into the game now"
 if errorlevel 2 (
-    echo Nicht kopiert. Die Mod liegt in geneticsinc\dist\Win64.
+    echo Not copied. The mod is in geneticsinc\dist\Win64.
     pause
     exit /b 0
 )
-
-rem 06.12.: switched off in the Testpult (folder in _mods_aus)? Then the new
-rem build goes there and stays off instead of switching the mod back on
+rem switched off (folder parked in _mods_aus by a test tool)? Keep it off.
 if not exist "%GAME%\Win64\ovldata\GeneticsInc" if exist "%GAME%\_mods_aus\GeneticsInc" goto parked
 xcopy /E /I /Y "geneticsinc\dist\Win64" "%GAME%\Win64" >nul
 goto copied
 :parked
-echo GeneticsInc ist im Testpult ausgeschaltet: die neue Version kommt nach _mods_aus und bleibt aus.
+echo GeneticsInc is switched off: the new build goes to _mods_aus and stays off.
 rmdir /S /Q "%GAME%\_mods_aus\GeneticsInc"
 xcopy /E /I /Y "geneticsinc\dist\Win64\ovldata\GeneticsInc" "%GAME%\_mods_aus\GeneticsInc\" >nul
 :copied
 if errorlevel 1 (
-    echo Kopieren fehlgeschlagen. Evtl. die .bat per Rechtsklick "Als Administrator ausfuehren".
+    echo Copy failed. Try right-click "Run as administrator".
     pause
     exit /b 1
 )
-rem Gene Lab was the working name until 06.12.: its old copy would load twice
-if exist "%GAME%\Win64\ovldata\GeneLab" rmdir /S /Q "%GAME%\Win64\ovldata\GeneLab"
-if exist "%GAME%\_mods_aus\GeneLab" rmdir /S /Q "%GAME%\_mods_aus\GeneLab"
 if exist "%GAME%\Win64\ovldata\BreedLab" (
     echo.
-    echo Hinweis: BreedLab ist auch installiert. Genetics Inc. tritt dann zurueck, BreedLab zeigt die Abzeichen.
+    echo Note: BreedLab is installed too. Genetics Inc. steps aside, BreedLab shows the badges.
 )
-echo Fertig: Mod installiert.
+echo Done: mod installed.
 echo.
-choice /C JN /M "Planet Zoo 2 jetzt starten"
+choice /C YN /M "Start Planet Zoo 2 now"
 if errorlevel 2 exit /b 0
-rem ueber Steam starten (App-ID 3219030 = Planet Zoo 2)
+rem via Steam (app id 3219030 = Planet Zoo 2)
 start "" "steam://rungameid/3219030"

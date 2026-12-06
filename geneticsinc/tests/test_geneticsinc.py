@@ -1,10 +1,9 @@
-"""Runs Genetics Inc.'s Lua against BreedLab's fake game API (lupa).
+"""Runs Genetics Inc.'s Lua against a fake game API (lupa).
 
     python geneticsinc/tests/test_geneticsinc.py geneticsinc/lua
 
-The fake zoo and API are the ones of tests/test_logic.py (its first Lua
-block), plus genes, habitat names and colour morphs. geneticsinc.parkread.lua is
-generated from breedlab.logic.lua first, as the build does. Checks: the park
+The fake zoo and API are in fake_game.lua, plus genes, habitat names and
+colour morphs below. Checks: the park
 scan lines (habitat names, genes, parents), species facts JSON, the beacon
 pool, the mailbox (GENETICS_ marker, colour genes channel) and that Genetics Inc.
 makes no game call that changes anything.
@@ -29,14 +28,9 @@ def check(label, got, want):
     print(("PASS " if ok else "FAIL ") + label + ": got " + repr(got) + ("" if ok else ", want " + repr(want)))
 
 
-# the fake game: first Lua block of BreedLab's logic test
-src = open(os.path.join(REPO, "tests", "test_logic.py"), encoding="utf-8").read()
-prelude = re.search(r'lua\.execute\(r"""(.*?)"""\)', src, re.S).group(1)
-
-tmp = tempfile.mkdtemp()
-parkread = os.path.join(tmp, "geneticsinc.parkread.lua")
-subprocess.run([sys.executable, "-I", os.path.join(REPO, "tools", "extract_lua.py"),
-                os.path.join(REPO, "lua", "breedlab.logic.lua"), parkread, "GeneticsInc.ParkRead"], check=True)
+# the fake game
+prelude = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "fake_game.lua"), encoding="utf-8").read()
+parkread = os.path.join(LUA_DIR, "geneticsinc.parkread.lua")
 
 lua = LuaRuntime(unpack_returned_tuples=True)
 lua.execute(prelude)

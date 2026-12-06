@@ -15,6 +15,5 @@ toolchain/
 __pycache__/
 *.pyc
 
-# Genetics Inc.: generated at build time from lua/breedlab.logic.lua
-geneticsinc/lua/geneticsinc.parkread.lua
+# written by helper\build_helper.bat
 helper/flavour_build.py

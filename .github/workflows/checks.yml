@@ -1,5 +1,5 @@
 # Runs on every pull request and on main: the same offline checks as
-# tools/check_mod.sh locally (Lua + JS syntax, version numbers, the lupa
+# test_all.bat locally (Lua + JS syntax, version numbers, the lupa
 # test harness), plus a guard against game files or build output in the repo.
 # The "checks" job is the status check the main branch rules require.
 name: checks
@@ -36,12 +36,10 @@ jobs:
             echo "These files must not be in the repository:"; echo "$bad"; exit 1
           fi
 
-      - name: Checks
-        env:
-          PZ2_PYTHON: python
-        run: bash tools/check_mod.sh .
-
       - name: Checks (Genetics Inc.)
         env:
           PZ2_PYTHON: python
         run: bash tools/check_mod.sh geneticsinc
+
+      - name: Helper syntax
+        run: python -m py_compile helper/*.py
