@@ -1,0 +1,42 @@
+const { chromium } = require('playwright');
+const fs = require('fs');
+const dir = process.argv[2];
+const html = mod => `<html><body style="background:#3a4a3f;font-family:sans-serif"><div class="AnimalMarketModule_root" style="width:10px;height:10px"><div class="AnimalMarketMarket_root"></div></div><script>window.H={};window.T=[];window.engine={on:(n,f)=>{(H[n]=H[n]||[]).push(f)},trigger:(...a)=>{T.push(a)},off:()=>{},call:()=>Promise.resolve('')};</script><script type="module" src="/js/mods/geneticsinc/${mod}"></script></body></html>`;
+(async () => {
+  const b = await chromium.launch();
+  const errs = [];
+  const p = await b.newPage({ viewport: { width: 1280, height: 900 } });
+  p.on('pageerror', e => errs.push('PAGEERROR ' + e.message));
+  await p.route('**/*', r => {
+    const u = new URL(r.request().url()).pathname;
+    if (u == '/') return r.fulfill({ contentType: 'text/html', body: html(process.argv[3]) });
+    if (u.endsWith('logo.svg')) return r.fulfill({ contentType: 'image/svg+xml', body: fs.readFileSync(dir + '/logo.svg') });
+    if (u.endsWith('System.js')) return r.fulfill({ contentType: 'text/javascript', body: 'export const Language={Unknown:-1,German:2,English:0}; export const getLanguage=()=>0;' });
+    if (u.endsWith('Localisation.js')) return r.fulfill({ contentType: 'text/javascript', body: 'export const translate = s => s;' });
+    if (u.endsWith('DataStore.js')) return r.fulfill({ contentType: 'text/javascript', body: 'export const getValue = () => 0; export const subscribe = () => {}; export const addListener = () => {}; export const hasValue = () => false; export const getContext = () => null;' });
+    if (u.endsWith('DataStoreCollection.js')) return r.fulfill({ contentType: 'text/javascript', body: 'export class DataStoreCollection { constructor() {} getChildren() { return []; } destroy() {} }' });
+    if (u.startsWith('/js/mods/geneticsinc/')) return r.fulfill({ contentType: 'text/javascript', body: fs.readFileSync(dir + '/js/' + u.split('/').pop(), 'utf8') });
+    return r.fulfill({ status: 404, body: '' });
+  });
+  await p.goto('http://smoke.test/');
+  await p.waitForTimeout(1500);
+  const fire = (n, ...a) => p.evaluate(([n, a]) => (H[n] || []).forEach(f => f(...a)), [n, a]);
+  if (process.argv[3]=='geneticsinc.js') { await p.waitForTimeout(1500); console.log('BTN', await p.evaluate(()=>getComputedStyle(document.getElementById('GI_btn')).display)); console.log(errs.join('\n')||'no errors'); await b.close(); return; }
+  await fire('GeneticsInc_UI_Settings', '{"minScore":20}');
+  await p.click('#GI_btn');
+  await p.waitForTimeout(200);
+  await p.screenshot({ path: '' + (process.env.TMPDIR || '/tmp') + '/gi-display.png' });
+  await p.getByText('Selling zoo').locator('..').getByText('On').click();
+  await p.waitForTimeout(1000);
+  console.log('TRIGGERS', JSON.stringify((await p.evaluate(() => T)).filter(t => !/Status|GetLog|Mine|Beat/.test(t[0]))));
+  await fire('GeneticsInc_UI_LogData', 'NOW\t500.0\n10.0\tGenetics Inc. 0.2.0 started (build x)\n80.5\tPark opened\n120.0\tPark scan: 214 animals of 31 species\n400.2\tColour genes from the helper: 96 animals\n499\tSetting changed: Selling zoo off');
+  await p.getByText('Log', { exact: true }).click();
+  await p.waitForTimeout(200);
+  await p.screenshot({ path: '' + (process.env.TMPDIR || '/tmp') + '/gi-log.png' });
+  await fire('GeneticsInc_UI_StatusData', JSON.stringify({ version: '0.2.0', build: '2026-12-06 14:30 #abc1234', park: 'scan 12: 214 animals', parkAnimals: 214, parkSpecies: 31, beacon: 'seq 40, 12 pool, 3000 bytes', mailbox: 'SEQ 17: ok', colourGenes: 96, colourAge: 12, hud: 'took over coui://UIGameface/HUD.html', market: 'not seen', store: 'write 20 chars: saved' }));
+  await p.getByText('Status', { exact: true }).click();
+  await p.waitForTimeout(200);
+  await p.screenshot({ path: '' + (process.env.TMPDIR || '/tmp') + '/gi-status.png' });
+  console.log(errs.join('\n') || 'no page errors');
+  await b.close();
+})();

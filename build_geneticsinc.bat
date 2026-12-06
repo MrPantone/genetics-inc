@@ -45,7 +45,16 @@ if errorlevel 2 (
     exit /b 0
 )
 
+rem 06.12.: switched off in the Testpult (folder in _mods_aus)? Then the new
+rem build goes there and stays off instead of switching the mod back on
+if not exist "%GAME%\Win64\ovldata\GeneticsInc" if exist "%GAME%\_mods_aus\GeneticsInc" goto parked
 xcopy /E /I /Y "geneticsinc\dist\Win64" "%GAME%\Win64" >nul
+goto copied
+:parked
+echo GeneticsInc ist im Testpult ausgeschaltet: die neue Version kommt nach _mods_aus und bleibt aus.
+rmdir /S /Q "%GAME%\_mods_aus\GeneticsInc"
+xcopy /E /I /Y "geneticsinc\dist\Win64\ovldata\GeneticsInc" "%GAME%\_mods_aus\GeneticsInc\" >nul
+:copied
 if errorlevel 1 (
     echo Kopieren fehlgeschlagen. Evtl. die .bat per Rechtsklick "Als Administrator ausfuehren".
     pause
