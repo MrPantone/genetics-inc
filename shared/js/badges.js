@@ -84,7 +84,8 @@ export const COLOUR_CLASS = 'BL_colourBadge';
 const CHIP = 15;
 // rim colours of the game's rows (read from screenshots): plain, hovered, selected
 const THEMES = {
-    '': { bg: '#FFF2DD', edge: '#CDBBA9', ink: '#5B4A35', dim: '#8A7660' },
+    // 06.12. (MrPantone): the background in the row outline's colour
+    '': { bg: '#CDBBA9', edge: '#B8A48F', ink: '#3B2E20', dim: '#5E4D3A' },
     hover: { bg: '#E77C98', edge: '#E77C98', ink: '#FFFFFF', dim: '#FFE6EE' },
     sel: { bg: '#FFFFFF', edge: '#E77C98', ink: '#5B4A35', dim: '#8A7660' },
 };
