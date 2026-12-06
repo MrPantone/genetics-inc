@@ -80,7 +80,7 @@ lua.execute('T = 130; hud.L.GeneticsInc_UI_Log("Market page: 20 animals"); hud.L
 text = lua.eval('lastSent(hud, "GeneticsInc_UI_LogData")')
 check("log starts with NOW", text.split("\n")[0], "NOW\t130.0")
 check("repeated line counted", text.split("\n")[-1], "130.0\tMarket page: 20 animals (x2)")
-check("settings write logged", "Settings saved" in text, True)
+check("settings write logged", "Settings kept" in text, True)
 
 lua.execute('fakeLogic.sColourGenes = "a\\nb\\nc"; hud.L.GeneticsInc_UI_Beat(1)')
 check("colour genes to the park page", lua.eval('lastSent(hud, "GeneticsInc_UI_ColourGenes")'), "a\nb\nc")
@@ -90,6 +90,19 @@ lua.execute('hud.L.GeneticsInc_UI_Status(1)')
 check("status has the colour count", "colourGenes=3" in lua.eval('lastSent(hud, "GeneticsInc_UI_StatusData")'), True)
 lua.execute('hud.L.GeneticsInc_UI_Copy("hello")')
 check("copy", (lua.eval("copied"), lua.eval('lastSent(hud, "GeneticsInc_UI_Copied")')), ("hello", "api.input.CopyToClipboard"))
+
+# 06.12. (crash after toggling badges): a mod file sees no Lua globals, every
+# library it uses must be a local taken from global. Static check.
+import re as _re
+for _f in ("geneticsinc.core.lua", "geneticsinc.logic.lua"):
+    _s = open(os.path.join(LUA_DIR, _f), encoding="utf-8").read()
+    _locs = set(_re.findall(r"^local\s+(\w+)\s*=\s*global\.", _s, _re.M))
+    _c = _re.sub(r"--[^\n]*", "", _s)
+    _c = _re.sub(r'"(\\.|[^"\\])*"', '""', _c)
+    _miss = sorted(g for g in ("math", "os", "pairs", "next", "select", "setmetatable", "error", "string", "table",
+                               "tostring", "tonumber", "type", "ipairs", "pcall", "coroutine")
+                   if _re.search(r"(?<![\w.:])" + g + r"\b\s*[.(]", _c) and g not in _locs)
+    check("globals as locals in " + _f, _miss, [])
 
 print("ALL CORE TESTS PASSED" if fails == 0 else f"{fails} FAILED")
 sys.exit(1 if fails else 0)

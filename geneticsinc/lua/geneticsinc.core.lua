@@ -27,6 +27,8 @@ local string    = global.string
 local table     = global.table
 local coroutine = global.coroutine
 local tonumber  = global.tonumber
+local math      = global.math   -- 06.12.: missing, StoreWrite crashed the game ('global math' nil)
+local error     = global.error
 
 local Core = module(...)
 
@@ -614,6 +616,22 @@ local function validStoreText(s)
 	return type(s) == "string" and string.sub(s, 1, 1) == "{" and not string.find(s, "[^\32-\126]")
 end
 
+-- asks the game to write the player save once, after settings changed;
+-- only from the park page and at most every 30 s
+Core.FlushStore = function(self)
+	if not self.bStorePending then
+		return
+	end
+	local nNow = now()
+	if nNow == 0 or (self.nStoreSavedAt ~= nil and nNow - self.nStoreSavedAt < 30) then
+		return
+	end
+	self.bStorePending = false
+	self.nStoreSavedAt = nNow
+	local bOk = pcall(function() api.save.RequestSaveMainPlayer() end)
+	self.sStoreLast = "player save " .. (bOk and "requested" or "request failed")
+end
+
 Core.StoreRead = function(self)
 	local tPlayer = self:_Player()
 	if tPlayer == nil then
@@ -663,9 +681,11 @@ Core.StoreWrite = function(self, sText)
 			end
 			if not pcall(tPlayer.SetData, tPlayer, tEntry, self.sStoreRoot) then
 				sResult = "failed"
-			elseif pcall(function() api.save.RequestSaveMainPlayer() end) then
-				sResult = "saved"
 			else
+				-- 06.12. (MrPantone: crash after toggling the market badges twice):
+				-- no save request from here; the park page's beat asks the game
+				-- to write the player save, at most every 30 s (FlushStore)
+				self.bStorePending = true
 				sResult = "kept"
 			end
 		end
@@ -907,6 +927,7 @@ Core._OnPageReady = function(self, oUI, sWhere)
 		sendTo(oUI, "GeneticsInc_UI_MineData", bM and sText or "")
 	end)
 	listen(oUI, "GeneticsInc_UI_Beat", 1, function()
+		pcall(self.FlushStore, self)
 		local sColour = self:_Beat()
 		if sColour ~= nil and sColour ~= "" and sColour ~= self.sColourHUD then
 			self.sColourHUD = sColour
