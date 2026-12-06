@@ -139,6 +139,7 @@ function learnLoci(l, c) {
     try { window.localStorage.setItem(REAL_KEY, JSON.stringify(m)); } catch (e) { /* memory only */ }
 }
 export const colourName = (sp, n) => ((nameMap()[spKey(sp)] || {})[n] || '');
+export const realOnly = (c, sp) => onlyReal(c, sp);
 function onlyReal(c, sp) {
     const arr = c && realMap()[spKey(sp)];
     if (!arr || !arr.length) return c;
