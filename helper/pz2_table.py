@@ -137,13 +137,14 @@ class _MBI(ctypes.Structure):
                 ("__align2", ctypes.c_ulong)]
 
 
-def writable_regions(process_handle) -> list[tuple[int, int]]:
-    """Committed private read/write regions (where the game heap lives)."""
+def writable_regions(process_handle, lo: int = 0x10000, hi: int = 0x7FFF_FFFF_FFFF) -> list[tuple[int, int]]:
+    """Committed private read/write regions (where the game heap lives);
+    lo/hi limit the walk to part of the address space (06.12., fast peeks)."""
     vq = ctypes.windll.kernel32.VirtualQueryEx
     vq.argtypes = [ctypes.c_void_p, ctypes.c_ulonglong, ctypes.POINTER(_MBI), ctypes.c_size_t]
     vq.restype = ctypes.c_size_t
-    out, addr, mbi = [], 0x10000, _MBI()
-    while addr < 0x7FFF_FFFF_FFFF:
+    out, addr, mbi = [], max(0x10000, lo), _MBI()
+    while addr < hi:
         if not vq(process_handle, addr, ctypes.byref(mbi), ctypes.sizeof(mbi)):
             break
         if (mbi.State == 0x1000 and mbi.Type == 0x20000 and mbi.Protect & 0x04

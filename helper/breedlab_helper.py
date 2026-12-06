@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.7.3"
+VERSION = "1.7.4"
 # 06.12. (MrPantone: read colour genes faster; zoo-auto-mover/pointer_scan.py):
 # a fixed pointer chain from the exe's static data reaches the animal table in
 # a few ms instead of a ~60 s search over all memory. It hit the table over 4
@@ -156,6 +156,11 @@ PEEK = 1.5
 # peek. Now: the same seq counts, the list is walked once per round, peeks
 # read the hint regions by their remembered size, and PEEK is 0.5 s.
 PEEK = 0.5
+# 06.12. 15:05: first log of 1.7.3: beacon still 3.6 s per round and no peek
+# fired: Lua puts every rebuilt beacon into a FRESH small allocation, mostly
+# not one of the 16 hint regions. Both now also look at the small regions
+# within +-BEACON_NEAR of the last beacon (a short VirtualQueryEx walk).
+BEACON_NEAR = 16 * 1024 * 1024
 # 18.11. 16:00 (Bilanz 15:43-16:52, market only 70-135 of 211-291 known):
 # (1) one storage animal that is not in memory got a ~100 s full search every
 # 2 min (12x, its storage stamp moved on every storage read), which kept the
@@ -487,8 +492,11 @@ class Helper:
         self.region_size = {rb: rs for rb, rs in regions}
         if self.beacon_hint:
             hint = set(self.beacon_hint)
+            near = getattr(self, "beacon_addr", 0)
             for k in range(3):
-                b = B.find_beacon(read, [r for r in (regions if k == 0 else T.writable_regions(handle)) if r[0] in hint])
+                rl = regions if k == 0 else T.writable_regions(handle)
+                b = B.find_beacon(read, [r for r in rl if r[0] in hint
+                                         or (near and r[1] <= 0x200000 and abs(r[0] - near) <= BEACON_NEAR)])
                 if b and b[1]["seq"] >= self.beacon_seq:
                     break
                 b = None
@@ -815,6 +823,10 @@ class Helper:
                 elif rs and rb <= near < rb + rs:
                     lo = max(rb, near - 8 * 1024 * 1024)
                     wins.append((lo, min(rb + rs, near + 8 * 1024 * 1024) - lo))
+            if near:      # fresh small allocations next to the last beacon
+                seen = {w[0] for w in wins}
+                wins += [r for r in T.writable_regions(handle, near - BEACON_NEAR, near + BEACON_NEAR)
+                         if r[1] <= 0x200000 and r[0] not in seen]
             b = B.find_beacon(read, wins)
             if not b or b[1]["seq"] < self.beacon_seq:
                 return False
