@@ -28,6 +28,13 @@ rm -rf "$WORK" "$DIST"
 mkdir -p "$WORK/lua" "$OUT"
 
 cp "$SRC"/lua/*.lua "$WORK/lua/"
+# Gene Lab: BreedLab's read-only park functions, generated from
+# breedlab.logic.lua at every build (tools/extract_lua.py). The file
+# EXTRACT_LUA holds "<path from the repo root> <module name>".
+if [ -f "$SRC/EXTRACT_LUA" ]; then
+	read -r XFROM XMOD < "$SRC/EXTRACT_LUA"
+	"$PY" -I "$HERE/extract_lua.py" "$(dirname "$SRC")/$XFROM" "$WORK/lua/$(echo "$XMOD" | tr '[:upper:]' '[:lower:]').lua" "$XMOD"
+fi
 # build stamp: date + short hash of all sources, replaces __BL_BUILD__ in the
 # built Lua and JS (the game log and the BreedLab window show it; the same
 # line goes to dist/BUILD.txt, so Claude can see which build was made last)

@@ -40,3 +40,8 @@ jobs:
         env:
           PZ2_PYTHON: python
         run: bash tools/check_mod.sh .
+
+      - name: Checks (Gene Lab)
+        env:
+          PZ2_PYTHON: python
+        run: bash tools/check_mod.sh genelab

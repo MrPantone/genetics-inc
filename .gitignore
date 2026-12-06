@@ -14,3 +14,6 @@ toolchain/
 
 __pycache__/
 *.pyc
+
+# Gene Lab: generated at build time from lua/breedlab.logic.lua
+genelab/lua/genelab.parkread.lua

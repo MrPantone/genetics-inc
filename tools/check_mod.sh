@@ -35,7 +35,7 @@ rm -rf "$TMP"
 
 # one version everywhere, so a player's log shows which build runs
 V_LUA="$(sed -n 's/^Core\.sVersion = "\([0-9.]*\)"/\1/p' "$SRC"/lua/*.core.lua | head -1)"
-V_JS="$(sed -n "s/^const VERSION = '\([0-9.]*\)';/\1/p" "$SRC"/ui/UIGameface/js/mods/*/main.js | head -1)"
+V_JS="$(sed -n "s/^const VERSION = '\([0-9.]*\)';/\1/p" "$SRC"/ui/UIGameface/js/mods/*/*.js | head -1)"
 README="$SRC/README.md"; [ -f "$README" ] || README="$SRC/README.txt"
 V_TXT="$(head -1 "$README" 2>/dev/null | sed -n 's/.*(version \([0-9.]*\)).*/\1/p')"
 if [ -n "$V_LUA" ] && [ "$V_LUA" = "$V_JS" ] && [ "$V_LUA" = "$V_TXT" ]; then

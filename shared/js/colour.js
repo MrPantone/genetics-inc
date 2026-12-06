@@ -101,3 +101,19 @@ export function colourTag(l) {
     if (!c) return '';
     return carry || tx(' | keine Farbe');
 }
+
+// the storage / market animals as plain lines for the read-only memory
+// beacon (the helper finds their colour genes by these values): genes as 12
+// letters, strand A (first letters, 6) then strand B (second letters, 6).
+// entries: { where: 'storage'|'market', id, guid, species, gender, ageYears,
+// morph, price, seen (epoch s), genes, name }
+export function poolBeaconText(entries) {
+    const asc = v => String(v == undefined ? '' : plain(v)).replace(/[^A-Za-z0-9._+-]/g, '_');
+    const strands = pairs => (pairs || []).map(p => p[0]).join('') + (pairs || []).map(p => p[1]).join('');
+    return entries.map(x => [
+        `src=${x.where}`, `key=${asc(x.id)}`, `guid=${asc(x.guid)}`, `species=${asc(x.species)}`, `gender=${asc(x.gender)}`,
+        `age=${x.ageYears != null ? x.ageYears : ''}`, `morph=${asc(String(x.morph || '').replace(/^colour morph /, ''))}`,
+        `price=${x.where == 'market' ? asc(x.price) : ''}`, `seen=${x.seen || ''}`,
+        ...GENES.map(g => `${g}=${strands(x.genes[g])}`), `name=${asc(x.name)}`,
+    ].join(String.fromCharCode(9))).join(NL);
+}
