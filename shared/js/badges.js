@@ -40,15 +40,35 @@ const rowText = row => (row.textContent || '').replace((row.querySelector('.' + 
     + [...row.querySelectorAll('input')].map(i => ' ' + (i.value || '')).join('');
 
 const MORPH_CLASS = 'BL_morph';
-// hovered rows show the morph explanation (CSS); selected rows get BL_sel
-// from markSelected (the game marks them by white labels)
+// hovered and selected rows show the long line. Inline styles only (no
+// style sheet, no :hover): the game's UI engine is picky with both.
+let hoverRow = null;
+const rowOf = n => {
+    for (; n && n != document.body; n = n.parentElement) if (n.classList && n.classList.contains(ROW_SELECTOR.slice(1))) return n;
+    return null;
+};
+function showLong(badge, on) {
+    const a = badge.querySelector('.BL_short'), b = badge.querySelector('.' + MORPH_CLASS);
+    if (!b) return;
+    a.style.display = on ? 'none' : 'block';
+    b.style.display = on ? 'block' : 'none';
+}
+function refreshRow(row) {
+    const badge = row && row.querySelector('.' + BADGE_CLASS);
+    if (badge) showLong(badge, row == hoverRow || badge.dataset.sel == '1');
+}
+let listening = false;
 function ensureStyle() {
-    if (document.getElementById('BL_badgeStyle')) return;
-    const st = document.createElement('style');
-    st.id = 'BL_badgeStyle';
-    st.textContent = `.${BADGE_CLASS} .${MORPH_CLASS}{display:none;}`
-        + `${ROW_SELECTOR}:hover .${BADGE_CLASS} .${MORPH_CLASS},.${BADGE_CLASS}.BL_sel .${MORPH_CLASS}{display:inline;}`;
-    (document.head || document.body).appendChild(st);
+    if (listening) return;
+    listening = true;
+    document.addEventListener('mouseover', e => {
+        const row = rowOf(e.target);
+        if (row == hoverRow) return;
+        const old = hoverRow;
+        hoverRow = row;
+        refreshRow(old);
+        refreshRow(row);
+    }, true);
     // a click selects or deselects rows: mark the badges a moment later
     document.addEventListener('click', () => { setTimeout(markSelected, 60); setTimeout(markSelected, 300); }, true);
 }
@@ -58,22 +78,30 @@ export function markSelected() {
         const badge = row.querySelector('.' + BADGE_CLASS);
         if (!badge) return;
         const sel = !!row.querySelector('.MarketAnimalListItem_label.white') || !!row.querySelector('input[type=checkbox]:checked');
-        badge.classList.toggle('BL_sel', sel);
+        badge.dataset.sel = sel ? '1' : '';
+        refreshRow(row);
     });
 }
 
-// the badge's text with the morph explanations in spans of their own
+// the badge's text twice, as whole lines: short (without the morph
+// explanations) and long (with them); CSS shows one of them. 06.12.: a
+// display:none span inside one line made the game's UI drop the whole text
+// after it (first row's badge was empty), so no mixed lines any more.
 function fill(badge, text) {
     while (badge.firstChild) badge.removeChild(badge.firstChild);
-    const parts = String(text).split(MORPH_ON);
-    badge.appendChild(document.createTextNode(parts[0]));
-    for (const p of parts.slice(1)) {
-        const [inner, rest] = p.split(MORPH_OFF);
-        const sp = document.createElement('span');
-        sp.className = MORPH_CLASS;
-        sp.textContent = inner;
-        badge.appendChild(sp);
-        if (rest) badge.appendChild(document.createTextNode(rest));
+    const t = String(text);
+    const short = t.replace(new RegExp(MORPH_ON + '[^' + MORPH_OFF + ']*' + MORPH_OFF, 'g'), '');
+    const long = t.split(MORPH_ON).join('').split(MORPH_OFF).join('');
+    const a = document.createElement('div');
+    a.className = 'BL_short';
+    a.textContent = short;
+    badge.appendChild(a);
+    if (long != short) {
+        const b = document.createElement('div');
+        b.className = MORPH_CLASS;
+        b.style.display = 'none';
+        b.textContent = long;
+        badge.appendChild(b);
     }
 }
 

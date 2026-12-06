@@ -102,7 +102,7 @@ export function colourTag(l) {
     const vis = morphName(l);
     if (c && c.shows.length) return txl` | zeigt Farbe ${c.shows.join(',')}` + (vis ? MORPH_ON + ` (${vis})` + MORPH_OFF : '');
     const carry = c && c.carries.length ? txl` | Träger ${c.carries.join(',')}` : '';
-    if (vis) return txl` | Farbe ${MORPH_ON + vis + MORPH_OFF}` + carry;
+    if (vis) return txl` | Farbvariante${MORPH_ON + ': ' + vis + MORPH_OFF}` + carry;
     if (!c) return '';
     return carry || tx(' | keine Farbe');
 }
