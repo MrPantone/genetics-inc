@@ -9,6 +9,75 @@
 // forgets localStorage at every start) and reach the other page at once.
 // Inline styles only: the game's UI engine is picky with style sheets.
 import { badgeOpts } from './badges.js';
+import { uiLang } from './i18n.js';
+
+// 06.12. (MrPantone): the menu in the game's language, or the one chosen under
+// Language (it sets the badges' language too); the log stays English
+const MENU_DE = {
+    "Badges in the trade hub": "Badges im Handelszentrum",
+    "Badges": "Badges",
+    "In the Animal Market": "Im Tierhandel",
+    "In Animal Storage": "In der Aufbewahrung",
+    "Partner name": "Partnername",
+    "Partner's habitat": "Gehege des Partners",
+    "Selling zoo": "Verkaufender Zoo",
+    "Colour morphs and carriers": "Farbvarianten und Träger",
+    "Partners from": "Partner aus",
+    "Park + storage": "Park + Aufbewahrung",
+    "Park": "Park",
+    "Storage": "Aufbewahrung",
+    "Scores": "Werte",
+    "Hide badges below": "Badges ausblenden unter",
+    "Green from": "Grün ab",
+    "Orange from": "Orange ab",
+    "Look": "Aussehen",
+    "Text size": "Textgröße",
+    "Small": "Klein",
+    "Normal": "Normal",
+    "Large": "Groß",
+    "Language": "Sprache",
+    "Game": "Spiel",
+    "English": "English",
+    "Deutsch": "Deutsch",
+    "Colour marks in the animal list": "Farbmarken in der Tierliste",
+    "Reset to defaults": "Standard wiederherstellen",
+    "Refresh": "Aktualisieren",
+    "Copy": "Kopieren",
+    "Nothing logged yet.": "Noch nichts protokolliert.",
+    "copying...": "kopiere ...",
+    "Helper app (colour carriers)": "Helfer-App (Farbträger)",
+    "Connection": "Verbindung",
+    "connected": "verbunden",
+    "no data yet": "noch keine Daten",
+    "Colour genes known": "Bekannte Farbgene",
+    "Last update": "Letzte Aktualisierung",
+    "Mailbox": "Postfach",
+    "Beacon": "Beacon",
+    "Without the Genetics Inc. Helper app the badges show the visible colour only. Start it from its desktop shortcut.": "Ohne die Genetics-Inc.-Helfer-App zeigen die Badges nur die sichtbare Farbe. Starte sie über die Desktop-Verknüpfung.",
+    "Your zoo": "Dein Zoo",
+    "Park animals read": "Gelesene Parktiere",
+    "Park scan": "Park-Scan",
+    "Mod": "Mod",
+    "Version": "Version",
+    "Park page": "Parkseite",
+    "Trade hub page": "Handelsseite",
+    "Settings": "Einstellungen",
+    "Breeding intelligence for Planet Zoo 2": "Zuchtwissen für Planet Zoo 2",
+    "Display": "Anzeige",
+    "Log": "Protokoll",
+    "Status": "Status",
+    "never": "nie",
+    "{} s ago": "vor {} s",
+    "{} min ago": "vor {} min",
+    "{} h ago": "vor {} h",
+    "{} lines": "{} Zeilen",
+    "{} ({} species)": "{} ({} Arten)"
+};
+function M(en, ...vals) {
+    let t = uiLang() == 'de' && MENU_DE[en] != null ? MENU_DE[en] : en;
+    for (const v of vals) t = t.replace('{}', String(v));
+    return t;
+}
 
 export const VERSION = '0.2.0';
 const LOGO = 'GeneticsInc/logo.svg';
@@ -166,25 +235,25 @@ function place() {
 }
 
 function renderDisplay() {
-    body.appendChild(heading(where == 'park' ? 'Badges in the trade hub' : 'Badges'));
-    body.appendChild(toggle('In the Animal Market', 'market'));
-    body.appendChild(toggle('In Animal Storage', 'storage'));
-    body.appendChild(toggle('Partner name', 'partner'));
-    body.appendChild(toggle("Partner's habitat", 'place'));
-    body.appendChild(toggle('Selling zoo', 'seller'));
-    body.appendChild(toggle('Colour morphs and carriers', 'colour'));
-    body.appendChild(choice('Partners from', 'pool', [['both', 'Park + storage'], ['park', 'Park'], ['storage', 'Storage']]));
-    body.appendChild(heading('Scores'));
-    body.appendChild(stepper('Hide badges below', 'minScore', 5, 0, 95, '%'));
-    body.appendChild(stepper('Green from', 'good', 5, 5, 100, '%'));
-    body.appendChild(stepper('Orange from', 'ok', 5, 0, 95, '%'));
-    body.appendChild(heading('Look'));
-    body.appendChild(choice('Text size', 'size', [[10, 'Small'], [11, 'Normal'], [13, 'Large']]));
-    body.appendChild(choice('Badge language', 'lang', [['auto', 'Game'], ['en', 'English'], ['de', 'Deutsch']]));
-    body.appendChild(heading('Park'));
-    body.appendChild(toggle('Colour marks in the animal list', 'parkMarks'));
+    body.appendChild(heading(where == 'park' ? M('Badges in the trade hub') : M('Badges')));
+    body.appendChild(toggle(M('In the Animal Market'), 'market'));
+    body.appendChild(toggle(M('In Animal Storage'), 'storage'));
+    body.appendChild(toggle(M('Partner name'), 'partner'));
+    body.appendChild(toggle(M("Partner's habitat"), 'place'));
+    body.appendChild(toggle(M('Selling zoo'), 'seller'));
+    body.appendChild(toggle(M('Colour morphs and carriers'), 'colour'));
+    body.appendChild(choice(M('Partners from'), 'pool', [['both', M('Park + storage')], ['park', M('Park')], ['storage', M('Storage')]]));
+    body.appendChild(heading(M('Scores')));
+    body.appendChild(stepper(M('Hide badges below'), 'minScore', 5, 0, 95, '%'));
+    body.appendChild(stepper(M('Green from'), 'good', 5, 5, 100, '%'));
+    body.appendChild(stepper(M('Orange from'), 'ok', 5, 0, 95, '%'));
+    body.appendChild(heading(M('Look')));
+    body.appendChild(choice(M('Text size'), 'size', [[10, M('Small')], [11, M('Normal')], [13, M('Large')]]));
+    body.appendChild(choice(M('Language'), 'lang', [['auto', M('Game')], ['en', M('English')], ['de', M('Deutsch')]]));
+    body.appendChild(heading(M('Park')));
+    body.appendChild(toggle(M('Colour marks in the animal list'), 'parkMarks'));
     const reset = clickable(el('div', `margin:10px 8px 4px auto;padding:3px 12px;border-radius:10px;background:${C.brown};color:${C.cream};`
-        + 'font-size:12px;font-weight:bold;align-self:flex-end;', 'Reset to defaults'), () => {
+        + 'font-size:12px;font-weight:bold;align-self:flex-end;', M('Reset to defaults')), () => {
         Object.assign(settings, DEFAULTS);
         changed('all back to defaults');
     });
@@ -211,10 +280,10 @@ function takeLog(text) {
 }
 function renderLog() {
     const bar = el('div', 'display:flex;flex-direction:row;padding:4px 8px;');
-    bar.appendChild(el('div', 'flex:1;font-size:12px;', logNote || `${logLines.length} lines`));
-    const b1 = pill('Refresh', true, () => send('GeneticsInc_UI_GetLog', 1));
-    const b2 = pill('Copy', true, () => {
-        logNote = 'copying...';
+    bar.appendChild(el('div', 'flex:1;font-size:12px;', logNote || M('{} lines', logLines.length)));
+    const b1 = pill(M('Refresh'), true, () => send('GeneticsInc_UI_GetLog', 1));
+    const b2 = pill(M('Copy'), true, () => {
+        logNote = M('copying...');
         send('GeneticsInc_UI_Copy', logLines.join('\n'));
         render();
     });
@@ -223,16 +292,16 @@ function renderLog() {
     bar.appendChild(b2);
     body.appendChild(bar);
     const list = el('div', `margin:0 8px 6px 8px;padding:6px;background:${C.cream};border-radius:6px;font-size:11px;`);
-    if (!logLines.length) list.appendChild(el('div', '', 'Nothing logged yet.'));
+    if (!logLines.length) list.appendChild(el('div', '', M('Nothing logged yet.')));
     for (const l of logLines.slice(-150)) list.appendChild(el('div', 'padding:1px 0;', l));
     body.appendChild(list);
 }
 
 function ago(s) {
-    if (s == null || s < 0) return 'never';
-    if (s < 90) return `${s} s ago`;
-    if (s < 5400) return `${Math.round(s / 60)} min ago`;
-    return `${Math.round(s / 3600)} h ago`;
+    if (s == null || s < 0) return M('never');
+    if (s < 90) return M('{} s ago', s);
+    if (s < 5400) return M('{} min ago', Math.round(s / 60));
+    return M('{} h ago', Math.round(s / 3600));
 }
 function renderStatus() {
     const s = status || {};
@@ -240,23 +309,23 @@ function renderStatus() {
         const r = row(a, el('div', `font-size:12px;font-weight:bold;max-width:250px;text-align:right;color:${tone || C.brown};`, String(b)));
         body.appendChild(r);
     };
-    body.appendChild(heading('Helper app (colour carriers)'));
+    body.appendChild(heading(M('Helper app (colour carriers)')));
     const helper = s.colourGenes > 0;
-    line('Connection', helper ? 'connected' : 'no data yet', helper ? C.green : C.orange);
-    line('Colour genes known', s.colourGenes != null ? s.colourGenes : '?');
-    line('Last update', ago(s.colourAge));
-    line('Mailbox', s.mailbox || '?');
-    line('Beacon', s.beacon || '?');
+    line(M('Connection'), helper ? 'connected' : M('no data yet'), helper ? C.green : C.orange);
+    line(M('Colour genes known'), s.colourGenes != null ? s.colourGenes : '?');
+    line(M('Last update'), ago(s.colourAge));
+    line(M('Mailbox'), s.mailbox || '?');
+    line(M('Beacon'), s.beacon || '?');
     if (!helper) body.appendChild(el('div', 'padding:4px 8px;font-size:11px;',
-        'Without the Genetics Inc. Helper app the badges show the visible colour only. Start it from its desktop shortcut.'));
-    body.appendChild(heading('Your zoo'));
-    line('Park animals read', s.parkAnimals != null ? `${s.parkAnimals} (${s.parkSpecies} species)` : '?');
-    line('Park scan', s.park || '?');
-    body.appendChild(heading('Mod'));
-    line('Version', `${s.version || VERSION}${s.build && !String(s.build).startsWith('__') ? ' (' + s.build + ')' : ''}`);
-    line('Park page', s.hud || '?');
-    line('Trade hub page', s.market || '?');
-    line('Settings', s.store || '?');
+        M('Without the Genetics Inc. Helper app the badges show the visible colour only. Start it from its desktop shortcut.')));
+    body.appendChild(heading(M('Your zoo')));
+    line(M('Park animals read'), s.parkAnimals != null ? M('{} ({} species)', s.parkAnimals, s.parkSpecies) : '?');
+    line(M('Park scan'), s.park || '?');
+    body.appendChild(heading(M('Mod')));
+    line(M('Version'), `${s.version || VERSION}${s.build && !String(s.build).startsWith('__') ? ' (' + s.build + ')' : ''}`);
+    line(M('Park page'), s.hud || '?');
+    line(M('Trade hub page'), s.market || '?');
+    line(M('Settings'), s.store || '?');
 }
 
 function render() {
@@ -272,13 +341,13 @@ function render() {
     head.appendChild(logo);
     const tbox = el('div', 'flex:1;display:flex;flex-direction:column;');
     tbox.appendChild(el('div', 'font-size:17px;font-weight:bold;', 'Genetics Inc.'));
-    tbox.appendChild(el('div', 'font-size:11px;opacity:0.85;', 'Breeding intelligence for Planet Zoo 2'));
+    tbox.appendChild(el('div', 'font-size:11px;opacity:0.85;', M('Breeding intelligence for Planet Zoo 2')));
     head.appendChild(tbox);
     head.appendChild(clickable(el('div', `width:24px;height:24px;border-radius:12px;background:${C.brown};color:${C.cream};`
         + 'display:flex;align-items:center;justify-content:center;font-weight:bold;', 'x'), () => { open = false; render(); }));
     panel.appendChild(head);
     const strip = el('div', `display:flex;flex-direction:row;padding:3px;background:${C.cream};border-radius:6px 6px 0 0;`);
-    for (const [k, label] of [['display', 'Display'], ['log', 'Log'], ['status', 'Status']]) {
+    for (const [k, label] of [['display', M('Display')], ['log', M('Log')], ['status', M('Status')]]) {
         strip.appendChild(clickable(el('div', `padding:3px 12px;border-radius:4px;font-weight:bold;font-size:13px;`
             + (tab == k ? `background:${C.teal};color:${C.cream};` : `color:${C.brown};`), label), () => {
             tab = k;
