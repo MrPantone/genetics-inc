@@ -114,14 +114,31 @@ function realMap() {
     }
     return realLoci;
 }
+// 06.12. (badge variant 6): the game's name of the variant at a position,
+// per species, so the colour badge can colour its chips ("Leuzistisch: ..." -> white)
+const NAME_KEY = 'BreedLab.colourNames';
+let realNames = null;
+function nameMap() {
+    if (!realNames) {
+        try { realNames = JSON.parse(window.localStorage.getItem(NAME_KEY) || '{}') || {}; } catch (e) { realNames = {}; }
+    }
+    return realNames;
+}
 function learnLoci(l, c) {
     if (!c || !c.shows.length || !morphName(l) || !(l.source == 'market' || l.source == 'storage')) return;
     const n = Math.min(...c.shows), m = realMap(), k = spKey(l.species);
+    const nm = nameMap(), vis = morphName(l);
+    if (!nm[k]) nm[k] = {};
+    if (nm[k][n] != vis) {
+        nm[k][n] = vis;
+        try { window.localStorage.setItem(NAME_KEY, JSON.stringify(nm)); } catch (e) { /* memory only */ }
+    }
     const arr = m[k] || [];
     if (arr.includes(n)) return;
     m[k] = arr.concat(n).sort();
     try { window.localStorage.setItem(REAL_KEY, JSON.stringify(m)); } catch (e) { /* memory only */ }
 }
+export const colourName = (sp, n) => ((nameMap()[spKey(sp)] || {})[n] || '');
 function onlyReal(c, sp) {
     const arr = c && realMap()[spKey(sp)];
     if (!arr || !arr.length) return c;
@@ -186,4 +203,59 @@ export function poolBeaconText(entries) {
         `price=${x.where == 'market' ? asc(x.price) : ''}`, `seen=${x.seen || ''}`,
         ...GENES.map(g => `${g}=${strands(x.genes[g])}`), `name=${asc(x.name)}`,
     ].join(String.fromCharCode(9))).join(NL);
+}
+
+// 06.12. (MrPantone, badge variant 6): colour badge data for a row: what the
+// animal shows / carries, what its partner shows / carries, the best colour
+// chance of the young. null when there is nothing to show.
+// { me: {shows, carries, unknown, vis}, partner: {...}|null, young: {col, pct}|null, species }
+function sideOf(x) {
+    if (!x || !x.genes) return null;
+    const c0 = colourOfListing(x);
+    learnLoci(x, c0);
+    let c = onlyReal(c0, x.species);
+    const vis = morphName(x);
+    if (c && noVisibleMorph(x)) c = { shows: [], carries: c.carries };
+    if (!c) {
+        // helper has not found it yet: the game's shown variant only
+        if (!vis) return { shows: [], carries: [], unknown: true, vis: '' };
+        const k = spKey(x.species), names = nameMap()[k] || {};
+        const n = Number(Object.keys(names).find(i => names[i] == vis)) || 0;
+        return { shows: n ? [n] : [], carries: [], unknown: !n, vis };
+    }
+    return { shows: c.shows, carries: c.carries, unknown: false, vis };
+}
+export function colourBadgeData(l, m) {
+    const me = sideOf(l), pa = m ? sideOf(m) : null;
+    if (!me) return null;
+    let young = null;
+    if (pa && !me.unknown && !pa.unknown) {
+        const state = (c, n) => (c.shows.includes(n) ? 2 : (c.carries.includes(n) ? 1 : 0));
+        for (let n = 1; n <= 6; n++) {
+            const p = state(me, n) * state(pa, n) * 25;
+            if (p && (!young || p > young.pct)) young = { col: n, pct: p };
+        }
+    }
+    const has = x => x && (x.shows.length || x.carries.length || x.vis);
+    if (!has(me) && !has(pa) && !young) return null;
+    return { me, partner: pa, young, species: l.species };
+}
+
+// chip colour from the variant's name (game text, German or English), else
+// one colour per position. [background, text]
+const NAMED = [
+    [/albin|leuz|leuc|wei(ß|ss)|white|pale|blass|hell/i, '#F4F1EA', '#3B3226'],
+    [/melan|schwarz|black|dunkel|dark/i, '#2B2B2B', '#FFFFFF'],
+    [/gold|gelb|yellow|xanth|blond|cream|creme/i, '#F2C230', '#3B2C00'],
+    [/rot|red|eryth|rost|rust|orange|zimt|cinnamon/i, '#D2552E', '#FFFFFF'],
+    [/blau|blue/i, '#3E95D6', '#FFFFFF'],
+    [/grau|grey|gray|silber|silver/i, '#9AA3A8', '#1E2428'],
+    [/braun|brown|schoko|choc/i, '#7A4E2D', '#FFFFFF'],
+    [/gr(ü|ue)n|green/i, '#4E9A4E', '#FFFFFF'],
+];
+const BY_POS = ['#B07CC6', '#E58FB0', '#6FB3A8', '#C9A06B', '#8C9BD9', '#D98C5F'];
+export function chipColour(sp, n, vis = '') {
+    const name = (n ? colourName(sp, n) : '') || vis;
+    for (const [re, bg, fg] of NAMED) if (re.test(name)) return [bg, fg];
+    return [BY_POS[((n || 1) - 1) % 6], '#FFFFFF'];
 }

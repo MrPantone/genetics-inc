@@ -5,7 +5,7 @@
 import { GENES, geneValue, locusValue } from './genetics.js';
 import { speciesLabel, isCash, onMarketScreen, onStorageScreen } from './gameui.js';
 import { fertileShare, placeOf } from './bestmatch.js';
-import { colourTag, partnerColourTag, youngColourTag, MORPH_ON, MORPH_OFF } from './colour.js';
+import { colourBadgeData, chipColour, colourName, MORPH_ON, MORPH_OFF } from './colour.js';
 import { tx, txl } from './i18n.js';
 
 export const BADGE_CLASS = 'BL_marketBadge';
@@ -33,23 +33,25 @@ export function badgeFor(l) {
         // 06.12. (MrPantone): where the partner lives (habitat or storage)
         const pl = o.place ? placeOf(l.best.m) : '';
         const place = pl ? `, ${pl}` : '';
-        // 06.12. (MrPantone): the partner's colours and the colour chance of the young
-        const pc = o.colour ? partnerColourTag(l.best.m) : '';
-        const ct = o.colour ? colourTag(l) : '', yt = o.colour ? youngColourTag(l, l.best.m) : '';
-        if (!o.partner) return { text: txl`Zucht ${s}%${zoo}${old}${ct + yt}`, tone };
-        return { text: txl`Zucht ${s}% - ${l.best.m.name}${pc}${place}${zoo}${old}${ct}${yt}`, tone };
+        // 06.12. (MrPantone, badge variant 6): colours in a badge of their own
+        // (round chips: this animal x partner -> young), see colourBadge
+        const colour = o.colour ? colourBadgeData(l, l.best.m) : null;
+        if (colour) colour.partnerName = l.best.m.name;
+        if (!o.partner) return { text: txl`Zucht ${s}%${zoo}${old}`, tone, colour };
+        return { text: txl`Zucht ${s}% - ${l.best.m.name}${place}${zoo}${old}`, tone, colour };
     }
     const vals = GENES.map(g => l.genes[g] ? geneValue(l.genes[g], g) : null).filter(v => v != null);
     if (!vals.length) return null;
     const avg = Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
     if (avg < badgeOpts.minScore) return { hide: true };
-    return { text: `Gene avg ${avg}%${badgeOpts.colour ? colourTag(l) : ''}`, tone: '#546A8C' };
+    return { text: `Gene avg ${avg}%`, tone: '#546A8C', colour: badgeOpts.colour ? colourBadgeData(l, null) : null };
 }
 
 // 06.12. (MrPantone: the badge vanished on hover): hovering a row turns the
 // animal's name into an input field, whose text is not in textContent; take
 // the inputs' values too, so the row still matches its listing
 const rowText = row => (row.textContent || '').replace((row.querySelector('.' + BADGE_CLASS) || {}).textContent || '\u0000', '')
+    .replace((row.querySelector('.BL_colourBadge') || {}).textContent || '\u0000', '')
     + [...row.querySelectorAll('input')].map(i => ' ' + (i.value || '')).join('');
 
 // hovered and selected rows show the long line. Inline styles only (no
@@ -65,7 +67,83 @@ function showLong(badge, on) {
 }
 function refreshRow(row) {
     const badge = row && row.querySelector('.' + BADGE_CLASS);
-    if (badge) showLong(badge, row == hoverRow || badge.dataset.sel == '1');
+    if (!badge) return;
+    const on = row == hoverRow || badge.dataset.sel == '1';
+    showLong(badge, on);
+    colourBadge(row, badge, on);
+}
+
+// 06.12. (MrPantone, badge variant 6): a second badge right of the breeding
+// badge with round colour chips: filled = shows the colour, ring = carries
+// it; this animal x partner -> young. Hovered or selected rows add the
+// legend words and the variants' names. Plain divs with inline styles.
+export const COLOUR_CLASS = 'BL_colourBadge';
+const CHIP = 15;
+function chipEl(sp, n, filled, vis) {
+    const [bg, fg] = chipColour(sp, n, vis);
+    const d = document.createElement('div');
+    d.style.cssText = `display:flex;align-items:center;justify-content:center;width:${CHIP}px;height:${CHIP}px;margin:0 1px;border-radius:${CHIP}px;`
+        + `font-size:10px;font-weight:bold;line-height:${CHIP}px;box-sizing:border-box;`
+        + (filled ? `background:${bg};color:${fg};` : `border:2px solid ${bg};color:#FFFFFF;`);
+    d.textContent = n ? String(n) : '?';
+    return d;
+}
+function wordEl(t, dim) {
+    const d = document.createElement('div');
+    d.style.cssText = `padding:0 3px;font-size:10px;font-weight:bold;color:${dim ? '#F3E3C6' : '#FFFFFF'};white-space:nowrap;`;
+    d.textContent = t;
+    return d;
+}
+function sideEls(sp, x, out) {
+    if (!x || x.unknown && !x.vis) { out.push(wordEl('?', true)); return; }
+    if (!x.shows.length && !x.carries.length) {
+        if (x.vis) out.push(chipEl(sp, 0, true, x.vis));
+        else out.push(wordEl('–', true));
+        return;
+    }
+    x.shows.forEach(n => out.push(chipEl(sp, n, true, x.vis)));
+    x.carries.forEach(n => out.push(chipEl(sp, n, false, '')));
+}
+const sideWord = x => (!x || x.unknown && !x.vis ? '' : (x.shows.length || x.vis ? tx('zeigt') : (x.carries.length ? tx('trägt') : '')));
+function colourBadge(row, badge, on) {
+    let cb = row.querySelector('.' + COLOUR_CLASS);
+    const c = badge._colour;
+    if (!c) { if (cb) cb.remove(); return; }
+    if (!cb) {
+        cb = document.createElement('div');
+        cb.className = COLOUR_CLASS;
+        cb.style.cssText = 'position:absolute;z-index:5;display:flex;flex-direction:row;align-items:center;height:19px;padding:0 3px;'
+            + 'border-radius:10px;background:#5B4A35;pointer-events:none;white-space:nowrap;';
+        row.appendChild(cb);
+    }
+    const key = JSON.stringify(c) + (on ? '|L' : '|S');
+    if (cb.dataset.k != key) {
+        cb.dataset.k = key;
+        while (cb.firstChild) cb.removeChild(cb.firstChild);
+        const sp = c.species, els = [];
+        if (on) els.push(wordEl(txl`Tier ${sideWord(c.me)}`.trim(), true));
+        sideEls(sp, c.me, els);
+        if (c.partner) {
+            els.push(wordEl('×'));
+            if (on) els.push(wordEl(`${c.partnerName || ''} ${sideWord(c.partner)}`.trim(), true));
+            sideEls(sp, c.partner, els);
+            els.push(wordEl('→'));
+            if (on) els.push(wordEl(tx('Junge'), true));
+            if (c.young) { els.push(chipEl(sp, c.young.col, true, '')); els.push(wordEl(`${c.young.pct} %`)); }
+            else els.push(wordEl(on ? tx('keine Farbe') : '–', true));
+        }
+        if (on) {
+            // the variants' names: "2 = Leuzistisch"
+            const ns = [...new Set([...c.me.shows, ...c.me.carries, ...(c.partner ? c.partner.shows.concat(c.partner.carries) : []), ...(c.young ? [c.young.col] : [])])].sort();
+            const named = ns.map(n => [n, String(colourName(sp, n)).split(':')[0].trim()]).filter(x => x[1]);
+            if (named.length) els.push(wordEl('| ' + named.map(x => `${x[0]} = ${x[1]}`).join(', '), true));
+            else if (c.me.vis && !c.me.shows.length) els.push(wordEl('| ' + String(c.me.vis).split(':')[0].trim(), true));
+        }
+        els.forEach(e => cb.appendChild(e));
+    }
+    cb.style.top = `${(parseFloat(badge.style.top) || 0) - 2}px`;
+    cb.style.left = `${(badge.offsetLeft || 86) + (badge.offsetWidth || 0) + 4}px`;
+    cb.style.fontSize = badge.style.fontSize;
 }
 let listening = false;
 function ensureStyle() {
@@ -142,7 +220,7 @@ export function listingOfRow(row, byName) {
         for (const n of el.childNodes || []) {
             if (n.nodeType == 3) (String(n.nodeValue || '').match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
             else if (n.nodeType == 1 && n.tagName == 'INPUT') (String(n.value || '').match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
-            else if (n.nodeType == 1 && !(n.classList && n.classList.contains(BADGE_CLASS))) walk(n);
+            else if (n.nodeType == 1 && !(n.classList && (n.classList.contains(BADGE_CLASS) || n.classList.contains(COLOUR_CLASS)))) walk(n);
         }
     };
     walk(row);
@@ -179,14 +257,17 @@ export function decorate(listings, pick = badgeFor) {
         try { l = listingOfRow(row, byName); } catch (e) { l = null; }
         let badge = row.querySelector('.' + BADGE_CLASS);
         const off = l && badgeOpts[l.source] === false;
+        const dropColour = () => { const cb = row.querySelector('.' + COLOUR_CLASS); if (cb) cb.remove(); };
         if (!l || off) {
             if (badge) badge.remove();
+            dropColour();
             return;
         }
         const b = pick(l);
         if (!b) return;
         if (b.hide) {
             if (badge) badge.remove();
+            dropColour();
             return;
         }
         // The game positions its rows itself (virtualised list): never change
@@ -204,6 +285,8 @@ export function decorate(listings, pick = badgeFor) {
         if (badge.style.fontSize != fs) badge.style.fontSize = fs;
         badge.style.background = b.tone;
         badge.style.top = row.getBoundingClientRect().top - 3 < clipTop(row) ? '1px' : '-2px';
+        badge._colour = b.colour || null;
+        refreshRow(row);
     });
     markSelected();
 }

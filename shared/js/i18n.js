@@ -291,6 +291,12 @@ const EN = {
     '{} eigene Parktiere bekannt': '{0} own park animals known',
     ' (keine Parktiere gefunden)': ' (no park animals found)',
     'Markt wird im Hintergrund gelesen...': 'Reading the market in the background...',
+    // colour badge (06.12., variant 6)
+    'Tier {}': 'Animal {0}',
+    'zeigt': 'shows',
+    'trägt': 'carries',
+    'Junge': 'Young',
+    'keine Farbe': 'no colour',
     'Markt wird Seite für Seite gelesen...': 'Reading the market page by page...',
     'Markt: Seite {} von {} gelesen, {} Angebote.': 'Market: page {0} of {1} read, {2} offers.',
     'blättert den Markt durch{}: Seite {} von {}': 'paging through the market{0}: page {1} of {2}',
