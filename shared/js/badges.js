@@ -132,17 +132,18 @@ function wordEl(t, dim) {
     d.textContent = t;
     return d;
 }
-function sideEls(sp, x, out) {
+function sideEls(sp, x, out, on) {
     if (!x || x.unknown && !x.vis) { out.push(wordEl('?', true)); return; }
     if (!x.shows.length && !x.carries.length) {
         if (x.vis) out.push(chipEl(sp, 0, true, x.vis));
-        else out.push(wordEl('–', true));
+        // 06.12. (MrPantone: "Tier -" read oddly): the legend says "ohne Farbe"
+        else if (!on) out.push(wordEl('–', true));
         return;
     }
     x.shows.forEach(n => out.push(chipEl(sp, n, true, x.vis)));
     x.carries.forEach(n => out.push(chipEl(sp, n, false, '')));
 }
-const sideWord = x => (!x || x.unknown && !x.vis ? '' : (x.shows.length || x.vis ? tx('zeigt') : (x.carries.length ? tx('trägt') : '')));
+const sideWord = x => (!x || x.unknown && !x.vis ? '' : (x.shows.length || x.vis ? tx('zeigt') : (x.carries.length ? tx('trägt') : tx('ohne Farbe'))));
 function colourBadge(row, badge, on, look = '') {
     theme = THEMES[look] || THEMES[''];
     let cb = row.querySelector('.' + COLOUR_CLASS);
@@ -164,11 +165,11 @@ function colourBadge(row, badge, on, look = '') {
         while (cb.firstChild) cb.removeChild(cb.firstChild);
         const sp = c.species, els = [];
         if (on) els.push(wordEl(txl`Tier ${sideWord(c.me)}`.trim(), true));
-        sideEls(sp, c.me, els);
+        sideEls(sp, c.me, els, on);
         if (c.partner) {
             els.push(wordEl('×'));
             if (on) els.push(wordEl(`${c.partnerName || ''} ${sideWord(c.partner)}`.trim(), true));
-            sideEls(sp, c.partner, els);
+            sideEls(sp, c.partner, els, on);
             els.push(wordEl('→'));
             if (on) els.push(wordEl(tx('Junge'), true));
             if (c.young) { els.push(chipEl(sp, c.young.col, true, '')); els.push(wordEl(`${c.young.pct} %`)); }
