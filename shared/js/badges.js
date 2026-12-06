@@ -145,8 +145,21 @@ function colourBadge(row, badge, on) {
         els.forEach(e => cb.appendChild(e));
     }
     cb.style.top = `${(parseFloat(badge.style.top) || 0) - 2}px`;
-    cb.style.left = `${(badge.offsetLeft || 86) + (badge.offsetWidth || 0) + 4}px`;
     cb.style.fontSize = badge.style.fontSize;
+    placeColour(cb, badge, 0);
+}
+// 06.12. (MrPantone: on a new page the colour badge first lay over the
+// breeding badge): right after a text change the breeding badge has no width
+// yet; stay invisible until it has, then sit right of it (and again a moment
+// later, when the game's layout has settled)
+function placeColour(cb, badge, n) {
+    const w = badge.offsetWidth || 0;
+    if (w > 0) {
+        cb.style.left = `${(badge.offsetLeft || 86) + w + 4}px`;
+        cb.style.opacity = '1';
+    }
+    else cb.style.opacity = '0';
+    if (n < 6 && (w <= 0 || n < 2)) setTimeout(() => { if (cb.parentElement) placeColour(cb, badge, n + 1); }, w <= 0 ? 40 : 120);
 }
 let listening = false;
 function ensureStyle() {
