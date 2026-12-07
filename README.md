@@ -41,7 +41,7 @@ package_geneticsinc.bat      release\GeneticsInc-<v>.zip and GeneticsInc-Helper-
 
 Release builds of the helper come from GitHub Actions (`.github/workflows/helper.yml`:
 Actions > helper > Run workflow, or a `helper-v<version>` tag), so the exe can be
-traced to this code. See [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md).
+traced to this code. See [PRIVACY.md](PRIVACY.md).
 
 ## How it works
 
