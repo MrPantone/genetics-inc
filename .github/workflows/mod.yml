@@ -1,0 +1,86 @@
+# Builds the Genetics Inc. mod (Win64/ovldata/GeneticsInc) on GitHub, so anyone
+# can check that the zip comes from this repository's code. Uses only public
+# tools (cobra-tools at a pinned commit, ZLIB compression), no game files.
+#
+#   Actions tab > mod > Run workflow   -> zip as a build artifact
+#   git tag mod-v0.2.0 && git push origin mod-v0.2.0
+#                                       -> also a DRAFT release with the zip
+name: mod
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["mod-v*"]
+
+permissions:
+  contents: write
+
+env:
+  COBRA_COMMIT: f1d5dbaedfcef6d71ac38e972c7590c9fb57bcb3
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version
+        run: |
+          v="$(sed -n "s/^export const VERSION = '\(.*\)';/\1/p" geneticsinc/ui/UIGameface/js/mods/geneticsinc/panel.js)"
+          [ -n "$v" ] || { echo "VERSION not found in panel.js"; exit 1; }
+          if [[ "$GITHUB_REF_NAME" == mod-v* && "$GITHUB_REF_NAME" != "mod-v$v" ]]; then
+            echo "tag $GITHUB_REF_NAME, but panel.js says VERSION = $v"; exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Toolchain (cobra-tools + venv)
+        run: |
+          python -m venv toolchain/venv
+          toolchain/venv/Scripts/python.exe -m pip install --quiet "imageio>=2.26.0" "numpy>=1.26.4,<2.0.0" "pillow>=10.0.1" "bitarray~=2.9.2"
+          git -c core.longpaths=true clone --quiet https://github.com/OpenNaja/cobra-tools.git toolchain/cobra-tools
+          git -C toolchain/cobra-tools -c core.longpaths=true checkout --quiet "$COBRA_COMMIT"
+
+      - name: Build
+        run: |
+          bash tools/build_mod.sh geneticsinc 2>&1 | tee build.log
+          # build_mod.sh only prints cobra-tools errors; fail on them here
+          if grep -qE "ERROR|Traceback" build.log; then echo "cobra-tools reported errors"; exit 1; fi
+          out=geneticsinc/dist/Win64/ovldata/GeneticsInc
+          for f in "$out/Main.ovl" "$out/UI/GeneticsIncUI.ovl" "$out/Manifest.xml"; do
+            [ -f "$f" ] || { echo "missing $f"; exit 1; }
+          done
+          # an OVL without the Lua files is only a few hundred bytes
+          [ "$(stat -c %s "$out/Main.ovl")" -gt 4000 ] || { echo "Main.ovl too small, Lua missing"; exit 1; }
+
+      - name: Zip
+        run: |
+          mkdir -p out
+          cp -r geneticsinc/dist/Win64 out/
+          cp geneticsinc/README.md out/README.txt
+          cp LICENSE out/LICENSE.txt
+          (cd out && 7z a -tzip "../GeneticsInc-$VERSION.zip" . > /dev/null)
+          sha256sum "GeneticsInc-$VERSION.zip" | tee SHA256SUMS-mod.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GeneticsInc-${{ env.VERSION }}
+          path: |
+            GeneticsInc-${{ env.VERSION }}.zip
+            SHA256SUMS-mod.txt
+
+      - name: Draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Genetics Inc. ${{ env.VERSION }} (mod)
+          files: |
+            GeneticsInc-${{ env.VERSION }}.zip
+            SHA256SUMS-mod.txt
