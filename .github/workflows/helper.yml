@@ -1,0 +1,96 @@
+# Builds GeneticsInc-Helper.exe on GitHub (not on a developer PC), so anyone can
+# check that the exe comes from this repository's code. Optional signing through
+# SignPath Foundation (see CODE_SIGNING_POLICY.md): runs only once the repository
+# variables SIGNPATH_ORGANIZATION_ID / SIGNPATH_PROJECT_SLUG and the secret
+# SIGNPATH_API_TOKEN exist.
+#
+#   Actions tab > helper > Run workflow   -> exe as a build artifact
+#   git tag helper-v1.8.5 && git push origin helper-v1.8.5
+#                                         -> also a DRAFT release with the zip
+name: helper
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["helper-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Version
+        run: |
+          v="$(sed -n 's/^VERSION = "\(.*\)"/\1/p' helper/breedlab_helper.py)"
+          if [[ "$GITHUB_REF_NAME" == helper-v* && "$GITHUB_REF_NAME" != "helper-v$v" ]]; then
+            echo "tag $GITHUB_REF_NAME, but helper/breedlab_helper.py says VERSION = $v"; exit 1
+          fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Build
+        working-directory: helper
+        run: |
+          python -m pip install --quiet pymem numpy pyinstaller
+          echo 'NAME = "GeneticsInc"' > flavour_build.py
+          python ../tools/make_version_file.py "$VERSION" "$PWD/.build/version.txt"
+          python -m PyInstaller --noconfirm --clean --onefile --noconsole --noupx \
+            --name GeneticsInc-Helper --icon "$PWD/geneticsinc.ico" --version-file "$PWD/.build/version.txt" \
+            --hidden-import helper_gui --distpath dist --workpath .build --specpath .build \
+            breedlab_helper.py
+          sha256sum dist/GeneticsInc-Helper.exe
+
+      - name: Upload unsigned exe
+        id: unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: GeneticsInc-Helper-unsigned
+          path: helper/dist/GeneticsInc-Helper.exe
+
+      - name: Sign (SignPath Foundation)
+        if: ${{ vars.SIGNPATH_ORGANIZATION_ID != '' }}
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ startsWith(github.ref, 'refs/tags/') && 'release-signing' || 'test-signing' }}
+          github-artifact-id: ${{ steps.unsigned.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: helper/dist
+
+      - name: Zip
+        run: |
+          mkdir -p out
+          cp helper/dist/GeneticsInc-Helper.exe out/
+          cp release/geneticsinc_helper_readme.txt out/README.txt
+          cp LICENSE out/LICENSE.txt
+          (cd out && 7z a -tzip "../GeneticsInc-Helper-$VERSION.zip" . > /dev/null)
+          sha256sum out/GeneticsInc-Helper.exe "GeneticsInc-Helper-$VERSION.zip" | tee SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GeneticsInc-Helper-${{ env.VERSION }}
+          path: |
+            GeneticsInc-Helper-${{ env.VERSION }}.zip
+            SHA256SUMS.txt
+
+      - name: Draft release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          name: Genetics Inc. Helper ${{ env.VERSION }}
+          files: |
+            GeneticsInc-Helper-${{ env.VERSION }}.zip
+            SHA256SUMS.txt
