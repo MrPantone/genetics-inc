@@ -97,6 +97,7 @@ Please open the Genetics Inc. menu, go to [b]Log[/b], press [b]Copy[/b] and past
 
 [size=5][b]Source code[/b][/size]
 MIT licensed, with the full commit history: [url=https://github.com/MrPantone/genetics-inc]github.com/MrPantone/genetics-inc[/url]
+Both zips on this page, the mod and the helper, are built from that source by GitHub Actions, not on my PC. The same files are on the [url=https://github.com/MrPantone/genetics-inc/releases]GitHub releases page[/url].
 Made with AI assistance (Claude) and tested in game.
 
 [size=5][b]Deutsch[/b][/size]
