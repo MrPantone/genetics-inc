@@ -53,7 +53,7 @@ import beacon as B
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.8.5"
+VERSION = "1.8.6"
 # 06.12. (MrPantone: find the pointer chain to the market's offer list;
 # zoo-auto-mover/offer_scan.py chain + check over 2 game starts): the open
 # market page's offers sit in an array of 0xE0-byte entries, the genome copy

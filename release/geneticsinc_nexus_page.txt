@@ -2,14 +2,14 @@
 Genetics Inc. - DNA Testing Lab for Colour Genes and Breeding Partners
 
 === VERSION ===
-0.2.0  (optional file: Genetics Inc. Helper 1.8.5)
+0.2.0  (optional file: Genetics Inc. Helper 1.8.6)
 
 === BRIEF OVERVIEW (Nexus "summary", max 350 characters) ===
 Genetics Inc. is your zoo's DNA testing lab. Test animals in your park, your storage and the Animal Market for colour genes and see which ones carry a colour morph hidden. Every market offer also gets a breeding score with the best partner in your zoo. Read-only: it never buys, sells or moves anything.
 
 === FILES ===
 Main file:     GeneticsInc-0.2.0.zip          "Genetics Inc."  (the mod)
-Optional file: GeneticsInc-Helper-1.8.5.zip   "Genetics Inc. Helper (colour carriers, Windows)"
+Optional file: GeneticsInc-Helper-1.8.6.zip   "Genetics Inc. Helper (colour carriers, Windows)"
 
 === FILE DESCRIPTION: optional file "Genetics Inc. Helper" ===
 The DNA test for Genetics Inc.: a small Windows app that reads the hidden colour genes from game memory while you play, so the badges show colour carriers. Read-only, offline, starts with Windows. Needs the Genetics Inc. mod. Install: run the exe and press Install.

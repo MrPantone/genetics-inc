@@ -1,7 +1,7 @@
 """Writes a PyInstaller version file (--version-file) for GeneticsInc-Helper.exe,
 so Windows shows product, version and publisher in the exe's properties.
 
-    python tools/make_version_file.py 1.8.5 helper/.build/version.txt
+    python tools/make_version_file.py 1.8.6 helper/.build/version.txt
     python tools/make_version_file.py auto ...   (VERSION from helper/breedlab_helper.py)
 """
 import os
