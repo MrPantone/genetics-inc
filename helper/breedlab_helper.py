@@ -50,10 +50,25 @@ import time
 from pathlib import Path
 
 import beacon as B
+import chainlearn as CL
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.8.6"
+VERSION = "1.9.0"
+# 1.9.0 (09.12., a small game patch after 06.12. broke both fixed chains
+# below and nobody wants to run scan scripts after every patch): the helper
+# keeps its shortcuts up to date itself (chainlearn.py). After the slow
+# content search found the animal table, or the quick search found offers of
+# the open market page, a background thread searches backwards for pointer
+# chains to them (read-only, a few minutes, once per build). Chains that
+# work are kept in hints.json per game build ("learned") and checked again on
+# every game start. For each working chain the game code that loads its
+# first pointer is kept as a byte pattern ("sigs"); after the next patch the
+# patterns find that code again and the chain is tried at its new address
+# before anything has to be learned. The fixed chains stay as first guess.
+LEARN_GAP = 600          # s between two learning runs of the same kind
+LEARN_MIN_ANIMALS = 20   # a table this long is the park's, not the main menu's
+OFFER_LEARN_HITS = 3     # found offers of one page needed to learn the list
 # 06.12. (MrPantone: find the pointer chain to the market's offer list;
 # zoo-auto-mover/offer_scan.py chain + check over 2 game starts): the open
 # market page's offers sit in an array of 0xE0-byte entries, the genome copy
@@ -341,6 +356,15 @@ class Helper:
         self.exe_stamp = 0            # its build (PE time stamp)
         self.chain_ok = 0             # build on which the chain found the table (hints.json)
         self.chain_miss = 0.0         # since when the chain finds nothing
+        self.exe_size = 0
+        self.learned: dict = {}       # {"stamp", "table": [[rva, [offs]]], "offer": [...]} (hints.json)
+        self.sigs: dict = {}          # {"table": {"stamp", "list": [{"pre", "post", "offs"}]}, "offer": ...}
+        self.cands: dict = {}         # per game process: kind -> [(rva, offs, source)]
+        self.chain_said: set = set()  # kinds whose working chain was named in this process
+        self.learn_thread: threading.Thread | None = None
+        self.learn_at: dict = {}      # kind -> time of the last learning run
+        self.offer_hits: list = []    # (time, genome address, key) of market offers found lately
+        self.offer_ok_at = 0.0        # when a chain last delivered the market's offer list
         self.pool: dict[str, str] = {}  # 48 visible gene letters -> hidden gene (never changes)
         self.pool_scan = 0.0
         self.pool_cost = 0.0
@@ -386,6 +410,8 @@ class Helper:
             self.beacon_hint = [int(x) for x in h.get("beacon", [])]
             self.mail_hint = [int(x) for x in h.get("mail", [])]
             self.chain_ok = int(h.get("chain_ok", 0))
+            self.learned = h.get("learned", {}) if isinstance(h.get("learned"), dict) else {}
+            self.sigs = h.get("sigs", {}) if isinstance(h.get("sigs"), dict) else {}
             self.store_keys = {k for k in h.get("store", []) if isinstance(k, str) and len(k) == 48}
         except Exception:
             pass
@@ -402,7 +428,13 @@ class Helper:
         self.table = None
         self.exe_base = 0
         self.exe_stamp = 0
+        self.exe_size = 0
         self.chain_miss = 0.0
+        self.cands = {}
+        self.chain_said = set()
+        self.learn_at = {}
+        self.offer_hits = []
+        self.offer_ok_at = 0.0
         self.mail_addr = None
         self.mail_searched = 0.0
         self.last_text = ""
@@ -457,6 +489,8 @@ class Helper:
             if len(hids) == 1 and missing[i][0] not in self.pool:
                 self.pool[missing[i][0]] = hids.pop()
                 n += 1
+            if missing[i][1].get("src") == "market":     # 1.9.0: for learning the offer list
+                self.offer_hits += [(now, a, missing[i][0]) for a, _ in hits]
             for addr, _ in hits:
                 j = bisect.bisect_right(bases, addr) - 1
                 if j < 0:
@@ -472,6 +506,7 @@ class Helper:
                 else:
                     self.hot.append([lo, hi, now])
         self.hot = sorted((w for w in self.hot if now - w[2] < HOT_KEEP), key=lambda w: -w[2])[:HOT_MAX]
+        self.offer_hits = [h for h in self.offer_hits if now - h[0] < 60][-400:]
         return n
 
     def _hot_regions(self, regions, newest_first: bool = False) -> list[tuple[int, int]]:
@@ -627,82 +662,268 @@ class Helper:
         except Exception as exc:
             say(f"Speichersuche abgebrochen: {exc.__class__.__name__}: {exc}")
 
-    def _chain_table(self, read, handle) -> list:
-        """The animal table through TABLE_CHAIN, re-read every round (it also
-        follows the table when it grows and moves); [] if the chain is broken."""
+    # ---- memory shortcuts (pointer chains): fixed, learned, found by pattern
+    def _exe(self, read, handle) -> bool:
+        if not self.exe_base:
+            import pymem.process
+            self.exe_base = pymem.process.module_from_name(handle, GAME).lpBaseOfDll
+            img = CL.image(read, self.exe_base)
+            self.exe_stamp, self.exe_size = img["stamp"], img["size"]
+        return bool(self.exe_base)
+
+    def _candidates(self, read, kind: str) -> list:
+        """Chains to try for kind ("table" / "offer"), once per game process:
+        the fixed ones, those learned on this build, those the byte patterns
+        of an older build lead to."""
+        if kind in self.cands:
+            return self.cands[kind]
+        out = []
+        fixed = [TABLE_CHAIN] if kind == "table" else OFFER_CHAINS
+        out += [(rva, tuple(offs), "fest") for rva, offs in fixed]
+        if self.learned.get("stamp") == self.exe_stamp:
+            out += [(int(r), tuple(o), "gelernt") for r, o in self.learned.get(kind, [])]
+        sg = self.sigs.get(kind) or {}
+        if sg.get("list") and sg.get("stamp") != self.exe_stamp:
+            try:
+                t0 = time.time()
+                code_rva, code = CL.code_section(read, self.exe_base, CL.image(read, self.exe_base))
+                n0 = len(out)
+                by_offs: dict = {}
+                for e in sg["list"]:
+                    by_offs.setdefault(tuple(e["offs"]), []).append(e)
+                for offs, es in by_offs.items():
+                    for root in CL.find_by_sigs(code_rva, code, es):
+                        out.append((root, offs, "Muster"))
+                say(f"Muster ({'Tiertabelle' if kind == 'table' else 'Angebotsliste'}): {len(out) - n0} Kandidaten "
+                    f"aus Build {sg.get('stamp')}, {time.time() - t0:.1f} s")
+            except Exception as exc:
+                say(f"Muster nicht gelesen: {exc.__class__.__name__}: {exc}")
+        seen, uniq = set(), []
+        for c in out:
+            if (c[0], c[1]) not in seen:
+                seen.add((c[0], c[1]))
+                uniq.append(c)
+        self.cands[kind] = uniq[:CL.KEEP + 8]
+        return self.cands[kind]
+
+    def _chain_works(self, read, kind: str, i: int, check) -> None:
+        """Candidate i of kind worked: it goes first. The first time in a game
+        process the learned list keeps only chains that work now as well (so
+        chains that do not survive a restart drop out), and byte patterns are
+        made for it (background thread)."""
+        cs = self.cands[kind]
+        if i:
+            cs.insert(0, cs.pop(i))
+        rva, offs, src = cs[0]
+        if kind in self.chain_said:
+            return
+        self.chain_said.add(kind)
+        good = [c for c in cs if c is cs[0] or check(c)]
+        if self.learned.get("stamp") != self.exe_stamp:
+            self.learned = {"stamp": self.exe_stamp}
+        self.learned[kind] = [[c[0], list(c[1])] for c in good if c[2] != "fest"][:CL.KEEP]
+        self.cands[kind] = good + [c for c in cs if c not in good]
+        say(f"Zeigerkette {'Tiertabelle' if kind == 'table' else 'Angebotsliste'} ({src}): {GAME}+{rva:#x} "
+            + " ".join(f"-> +{o:#x}" for o in offs) + f", {len(good)} von {len(cs)} Ketten treffen")
+        sg = self.sigs.get(kind) or {}
+        if sg.get("stamp") != self.exe_stamp or src != "fest":
+            threading.Thread(target=self._make_sigs, args=(read, kind, [c for c in good][:8]), daemon=True).start()
+        self.save_hints()
+
+    def _make_sigs(self, read, kind: str, good: list) -> None:
         try:
-            if not self.exe_base:
-                import pymem.process
-                self.exe_base = pymem.process.module_from_name(handle, GAME).lpBaseOfDll
-                e = struct.unpack("<I", read(self.exe_base + 0x3C, 4))[0]
-                self.exe_stamp = struct.unpack("<I", read(self.exe_base + e + 8, 4))[0]
-            a = self.exe_base + TABLE_CHAIN[0]
-            for o in TABLE_CHAIN[1]:
-                p = read(a, 8)
-                if not p or len(p) < 8:
-                    return []
-                a = struct.unpack("<Q", p)[0] + o
-            prev = read(a - T.STRIDE, T.STRIDE)
-            if prev and T.record_valid(prev):      # not the start of a table
+            code_rva, code = CL.code_section(read, self.exe_base, CL.image(read, self.exe_base))
+            lst = []
+            for rva, offs, _ in good:
+                lst += [dict(s, offs=list(offs)) for s in CL.make_sigs(code_rva, code, rva)]
+                if len(lst) >= 12:
+                    break
+            if lst:
+                with self.lock:
+                    self.sigs[kind] = {"stamp": self.exe_stamp, "list": lst}
+                self.save_hints()
+            say(f"Muster gemerkt ({'Tiertabelle' if kind == 'table' else 'Angebotsliste'}): {len(lst)} Codestellen")
+        except Exception as exc:
+            say(f"Muster nicht gemerkt: {exc.__class__.__name__}: {exc}")
+
+    def _table_at(self, read, a) -> list:
+        if not a:
+            return []
+        prev = read(a - T.STRIDE, T.STRIDE)
+        if prev and T.record_valid(prev):      # not the start of a table
+            return []
+        return T.read_table(read, a)
+
+    def _chain_table(self, read, handle) -> list:
+        """The animal table through a pointer chain, re-read every round (it
+        also follows the table when it grows and moves); [] if none works."""
+        try:
+            if not self._exe(read, handle):
                 return []
-            return T.read_table(read, a)
+            cs = self._candidates(read, "table")
+            for i, (rva, offs, _) in enumerate(cs):
+                a = CL.follow(read, self.exe_base, rva, offs)
+                animals = self._table_at(read, a)
+                if len(animals) >= 10:
+                    self._chain_works(read, "table", i,
+                                      lambda c: CL.follow(read, self.exe_base, c[0], c[1]) == a)
+                    return animals
+            return []
         except Exception:
             return []
 
+    def _read_offers(self, read, a) -> dict:
+        """The offer array whose address is stored at a: {48 visible
+        letters: 12 hidden letters}; {} if it does not hold offers."""
+        p = read(a, 8) if a else None
+        arr = struct.unpack("<Q", p)[0] if p and len(p) == 8 else 0
+        if arr < 0x10000:
+            return {}
+        out, bad = {}, 0
+        for j0 in range(0, OFFER_MAX, 64):
+            buf = read(arr + j0 * OFFER_STRIDE, 64 * OFFER_STRIDE)
+            if not buf:
+                break
+            for j in range(len(buf) // OFFER_STRIDE):
+                g = buf[j * OFFER_STRIDE + OFFER_GENOME:j * OFFER_STRIDE + OFFER_GENOME + 0x48]
+                hid = g[0x3C:0x48]
+                if len(g) < 0x48 or max(g[:0x3C]) > 3 or max(hid) > 3:
+                    bad += 1
+                    if bad >= 4:
+                        break
+                    continue
+                vis = g[:0x18] + g[0x24:0x3C]
+                if sum(1 for x in vis if x) < 6:      # zeroed memory, not a genome
+                    bad += 1
+                    if bad >= 4:
+                        break
+                    continue
+                bad = 0
+                k, h = letters(vis), letters(hid)
+                out[k] = h
+                # strand order as the page keys it is not proven for
+                # this copy: also keep both strands swapped (the hidden
+                # gene's locus pairs stay the same)
+                sw = lambda x: "".join(x[i + 6:i + 12] + x[i:i + 6] for i in range(0, len(x), 12))
+                out.setdefault(sw(k), sw(h))
+            if bad >= 4:
+                break
+        return out
+
     def _offer_list(self, read) -> dict:
-        """The open market page's offers through OFFER_CHAINS: {48 visible
+        """The open market page's offers through a chain: {48 visible
         letters: 12 hidden letters}; {} if no chain leads to a list."""
         if not self.exe_base:
             return {}
-        for n_ch, (rva, offs) in enumerate([OFFER_CHAINS[self.offer_chain]] + OFFER_CHAINS):
+        cs = self._candidates(read, "offer")
+        for i, (rva, offs, _) in enumerate(cs[:60]):
             try:
-                a = self.exe_base + rva
-                for o in offs:
-                    p = read(a, 8)
-                    if not p or len(p) < 8:
-                        a = 0
-                        break
-                    a = struct.unpack("<Q", p)[0] + o
-                p = read(a, 8) if a else None
-                arr = struct.unpack("<Q", p)[0] if p and len(p) == 8 else 0
-                if arr < 0x10000:
-                    continue
-                out, bad = {}, 0
-                for j0 in range(0, OFFER_MAX, 64):
-                    buf = read(arr + j0 * OFFER_STRIDE, 64 * OFFER_STRIDE)
-                    if not buf:
-                        break
-                    for j in range(len(buf) // OFFER_STRIDE):
-                        g = buf[j * OFFER_STRIDE + OFFER_GENOME:j * OFFER_STRIDE + OFFER_GENOME + 0x48]
-                        hid = g[0x3C:0x48]
-                        if len(g) < 0x48 or max(g[:0x3C]) > 3 or max(hid) > 3:
-                            bad += 1
-                            if bad >= 4:
-                                break
-                            continue
-                        vis = g[:0x18] + g[0x24:0x3C]
-                        if sum(1 for x in vis if x) < 6:      # zeroed memory, not a genome
-                            bad += 1
-                            if bad >= 4:
-                                break
-                            continue
-                        bad = 0
-                        k, h = letters(vis), letters(hid)
-                        out[k] = h
-                        # strand order as the page keys it is not proven for
-                        # this copy: also keep both strands swapped (the hidden
-                        # gene's locus pairs stay the same)
-                        sw = lambda x: "".join(x[i + 6:i + 12] + x[i:i + 6] for i in range(0, len(x), 12))
-                        out.setdefault(sw(k), sw(h))
-                    if bad >= 4:
-                        break
-                if out:
-                    if n_ch:
-                        self.offer_chain = n_ch - 1
-                    return out
+                out = self._read_offers(read, CL.follow(read, self.exe_base, rva, offs))
             except Exception:
                 continue
+            if len(out) >= 2:
+                self.offer_ok_at = time.time()
+                self._chain_works(read, "offer", i,
+                                  lambda c: len(self._read_offers(read, CL.follow(read, self.exe_base, c[0], c[1]))) >= 2)
+                return out
         return {}
+
+    # ---- learning chains (background thread, read-only)
+    def _learn(self, kind: str, read, handle, arg) -> None:
+        now = time.time()
+        if self.learn_thread is not None and self.learn_thread.is_alive():
+            return
+        if now - self.learn_at.get(kind, 0) < LEARN_GAP:
+            return
+        self.learn_at[kind] = now
+        fn = self._learn_table if kind == "table" else self._learn_offer
+        self.learn_thread = threading.Thread(target=fn, args=(read, handle, arg, self.exe_base), daemon=True)
+        self.learn_thread.start()
+
+    def _keep_learned(self, kind: str, found: list, base: int) -> None:
+        if base != self.exe_base:          # the game was restarted meanwhile
+            return
+        with self.lock:
+            if self.learned.get("stamp") != self.exe_stamp:
+                self.learned = {"stamp": self.exe_stamp}
+            self.learned[kind] = [[r, list(o)] for r, o in found[:CL.KEEP]]
+            self.cands.pop(kind, None)
+            self.chain_said.discard(kind)
+        self.save_hints()
+
+    def _learn_table(self, read, handle, table, base) -> None:
+        try:
+            t0 = time.time()
+            if not table:
+                found = T.locate_table(read, T.writable_regions(handle))
+                if not found or len(found[1]) < LEARN_MIN_ANIMALS:
+                    return
+                table = found[0]
+            if len(self._table_at(read, table)) < LEARN_MIN_ANIMALS:
+                return
+            say(f"Zeigerkette lernen (Tiertabelle bei {table:#x}, Build {self.exe_stamp}): Suche im Hintergrund ...")
+            regions = CL.scan_regions(handle, base, self.exe_size)
+            edges, roots = CL.backward(read, regions, [table], base, self.exe_size, 4, CL.HEAD, say)
+            cs = [c for c in CL.chains(edges, roots, [table], base, 4)
+                  if CL.follow(read, base, c[0], c[1]) == table]
+            say(f"Zeigerkette gelernt (Tiertabelle): {len(cs)} Ketten in {time.time() - t0:.0f} s"
+                + (f", z.B. {GAME}+{cs[0][0]:#x} " + " ".join(f"-> +{o:#x}" for o in cs[0][1]) if cs else ""))
+            if cs:
+                self._keep_learned("table", cs, base)
+        except Exception as exc:
+            say(f"Zeigerkette lernen (Tiertabelle) abgebrochen: {exc.__class__.__name__}: {exc}")
+
+    def _learn_offer(self, read, handle, hits, base) -> None:
+        try:
+            t0 = time.time()
+            keys = {k for _, _, k in hits}
+            es = sorted({a - OFFER_GENOME for _, a, _ in hits})
+            span = OFFER_MAX * OFFER_STRIDE
+            best = []
+            for e in es:
+                grp = [x for x in es if (x - e) % OFFER_STRIDE == 0 and abs(x - e) < span]
+                if len(grp) > len(best):
+                    best = grp
+            if len(best) < OFFER_LEARN_HITS:
+                say(f"Zeigerkette lernen (Angebotsliste): nur {len(best)} Angebote in einer Liste, zu wenig")
+                return
+            e0 = min(best)
+            say(f"Zeigerkette lernen (Angebotsliste, {len(best)} Angebote, Build {self.exe_stamp}): Suche im Hintergrund ...")
+            regions = CL.scan_regions(handle, base, self.exe_size)
+            locs, ts, offs = CL.find_pointers(read, regions, [e0], span)
+            goals = []
+            for L, o in zip(locs.tolist(), offs.tolist()):
+                if o % OFFER_STRIDE:
+                    continue
+                got = self._read_offers(read, L)
+                if len(set(got) & keys) >= OFFER_LEARN_HITS:
+                    goals.append(L)
+                    if len(goals) >= 100:
+                        break
+            if not goals:
+                say("Zeigerkette lernen (Angebotsliste): kein Zeiger auf den Anfang der Liste gefunden")
+                return
+            found = [(L - base, ()) for L in goals if base <= L < base + self.exe_size]
+            edges, roots = CL.backward(read, regions, goals, base, self.exe_size, 4, CL.MAXOFF, say)
+            gs = set(goals)
+            found += [c for c in CL.chains(edges, roots, goals, base, 4)
+                      if CL.follow(read, base, c[0], c[1]) in gs]
+            say(f"Zeigerkette gelernt (Angebotsliste): {len(found)} Ketten in {time.time() - t0:.0f} s"
+                + (f", z.B. {GAME}+{found[0][0]:#x} " + " ".join(f"-> +{o:#x}" for o in found[0][1]) if found else ""))
+            if found:
+                self._keep_learned("offer", found, base)
+        except Exception as exc:
+            say(f"Zeigerkette lernen (Angebotsliste) abgebrochen: {exc.__class__.__name__}: {exc}")
+
+    def _maybe_learn_offer(self, read, handle) -> None:
+        """Offers of the open page were found by searching, but no chain
+        delivers the list: learn its chain from them."""
+        now = time.time()
+        if now - self.offer_ok_at < 120:
+            return
+        fresh = [h for h in self.offer_hits if now - h[0] < 30]
+        if len({k for _, _, k in fresh}) >= OFFER_LEARN_HITS:
+            self._learn("offer", read, handle, fresh)
 
     def _take_list(self, read) -> list[str]:
         """Stores the offer list's colour genes; returns the keys that were new."""
@@ -736,6 +957,8 @@ class Helper:
                 say(f"animal table at {self.table:#x}: {len(animals)} animals (Zeigerkette)")
         elif GENETICSINC:
             animals = []                   # Genetics Inc.: park colours only through the chain
+            if self.chain_ok != self.exe_stamp:
+                self._learn("table", read, handle, None)   # 1.9.0: find a chain for this build
         elif self.exe_stamp and self.chain_ok == self.exe_stamp:
             # the chain works on this build: no park loaded yet (main menu) -> wait
             now = time.time()
@@ -753,6 +976,8 @@ class Helper:
                 raise NotReady("animal table not found (park loaded?)")
             self.table, animals = found
             say(f"animal table at {self.table:#x}: {len(animals)} animals")
+            if self.chain_ok != self.exe_stamp:
+                self._learn("table", read, handle, self.table)   # 1.9.0: find a chain for this build
         lo = T.OFF_GENES + T.GENE_SLOTS["Hidden"]
         hidden, park_s = {}, {}
         g0 = T.OFF_GENES
@@ -781,7 +1006,13 @@ class Helper:
             if h and guid and "?" not in h:
                 lines.append(f"P|{guid}|{h}")
                 n_park += 1
-        if not GENETICSINC and n_park < max(3, len(beacon["animals"]) // 2):
+        # 09.12. (MrPantone: market scanning slow): on the trade screens the
+        # beacon's park list is empty (the game's park reads are), so "0 of 0
+        # matched" dropped the table every round and the next round searched
+        # it again (~65 s without the pointer chain); meanwhile no market
+        # colours went out and market.js waited 8 s on every page. An empty
+        # park list says nothing about the table: keep it and go on.
+        if not GENETICSINC and len(beacon["animals"]) >= 3 and n_park < max(3, len(beacon["animals"]) // 2):
             self.table = None         # wrong copy or moved: search again next time
             raise NotReady(f"only {n_park} of {len(beacon['animals'])} park animals matched (park still loading?)")
         pool = beacon.get("pool", [])
@@ -852,11 +1083,13 @@ class Helper:
                 self.stats["quick_n"] += 1
                 self.stats["quick_found"] += found_q
                 if found_q:
+                    self._maybe_learn_offer(read, handle)
                     say(f"Schnellsuche: {found_q} von {n_q} gefunden, {time.time() - t0:.1f} s, "
                         f"{sum(sz for _, sz in wins) // (1024 * 1024)} MB in {len(wins)} Bereichen")
                     with self.lock:
                         self._save_pool()
                 hot = any(new_chance(k, p) for k, p in missing)
+        self._maybe_learn_offer(read, handle)     # 1.9.0: also after finds of the full search
         busy = self.search is not None and self.search.is_alive()
         if missing and not busy and now - self.pool_scan >= (POOL_MIN if hot else max(POOL_MIN, 10 * self.pool_cost)):
             self.pool_scan = time.time()
@@ -943,7 +1176,8 @@ class Helper:
         try:
             with self.lock:
                 data = {"pid": self.pid, "hot": self.hot, "beacon": self.beacon_hint, "mail": self.mail_hint,
-                        "chain_ok": self.chain_ok, "store": sorted(self.store_keys)}
+                        "chain_ok": self.chain_ok, "store": sorted(self.store_keys),
+                        "learned": self.learned, "sigs": self.sigs}
             self.f.hints.write_text(json.dumps(data), encoding="ascii")
         except Exception:
             pass
