@@ -17,6 +17,8 @@ Read-only: Genetics Inc. never buys, sells, moves or changes an animal.
 Players: download it from Nexus Mods or from this repo's Releases and follow
 [geneticsinc/README.md](geneticsinc/README.md).
 
+How colour morphs and carriers work: [interactive genetics sheet](https://mrpantone.github.io/genetics-inc/genetics/)
+
 ## What's in here
 
 | Path | What |

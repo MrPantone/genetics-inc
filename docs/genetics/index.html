@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Colour morphs and carriers</title>
+<meta name="claude:search" content="An illustrated explainer of how colour morphs, hidden carrier genes and the four visible genes (size, longevity, fertility, immunity) are inherited in Planet Zoo 2. It has a live Punnett square, a gene forecast where you edit both parents' letters and see the odds for their young, cross tables, a breeding plan, and how the Genetics Inc. mod shows carriers. Looks like a printed genetics lab reference card in deep teal, white and gold.">
+<meta name="description" content="How colour morphs, carrier genes and the four visible genes are inherited in Planet Zoo 2, with a live Punnett square and gene forecast.">
+<meta property="og:title" content="Planet Zoo 2: colour morphs, carriers and genes">
+<meta property="og:description" content="Interactive explainer: six hidden colour switches, carriers, and how size, longevity, fertility and immunity pass to the young.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday learning sheet, calm and exact
+   IDEA a DNA testing lab's printed reference card for zoo keepers
+   PICTURE a live Punnett square of two parents, young drawn in their colours
+   COLOUR deep teal ground, white paper, gold accent, morph colours on the animals
+   TYPE Archivo 800 display + Archivo text
+   LAYOUT laptop: title across, square beside its controls; phone: title, square, controls */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1615);--ink:light-dark(#10201f,#e6efec);--mut:light-dark(#4d5f5d,#9fb3af);--teal:#0f3b3a;--teal2:light-dark(#e3eeeb,#14302e);--gold:#f2b33d;--line:light-dark(#d5e0dd,#244341);--card:light-dark(#f5f9f8,#102422)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,60px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.in{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,5vw,50px)}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}
+h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+.top{background:var(--teal);color:#eef5f2}
+.top .lead{font-size:18px;color:#cfe2dd;max-width:62ch;margin-top:14px}
+.top b{color:var(--gold)}
+.lab{display:grid;grid-template-columns:minmax(0,330px) minmax(0,1fr);gap:clamp(20px,3vw,40px);margin-top:28px;align-items:start}
+.ctl{background:#164a48;border-radius:14px;padding:18px}
+.ctl label,.lbl{display:block;font-size:14px;font-weight:600;color:#cfe2dd;margin:12px 0 6px}
+.ctl label:first-child{margin-top:0}
+select{width:100%;font:16px Archivo,sans-serif;padding:10px;border-radius:10px;border:1px solid #2f6a67;background:#0f3b3a;color:#fff;min-height:44px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:#0f3b3a;border-radius:10px;padding:4px}
+.seg button{font:600 14px Archivo,sans-serif;min-height:44px;border:0;border-radius:8px;background:transparent;color:#cfe2dd;cursor:pointer;line-height:1.1}
+.seg button small{display:block;font-weight:400;font-size:13px;opacity:.8}
+.seg button[aria-pressed=true]{background:var(--gold);color:#1b1505}
+.seg button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+input[type=range]{width:100%;accent-color:var(--gold);height:44px}
+.odds{margin-top:14px;font-size:15px;color:#eef5f2}
+.odds strong{font-size:22px;color:var(--gold);white-space:nowrap}
+.sq{display:grid;grid-template-columns:auto minmax(0,1fr) minmax(0,1fr);gap:8px}
+.hd{font-size:13px;color:#cfe2dd;text-align:center;align-self:end}
+.hd b{display:block;font-size:22px;color:#fff;letter-spacing:.04em}
+.rh{writing-mode:vertical-rl;transform:rotate(180deg);align-self:center;text-align:center}
+.cell{background:#f6faf9;color:#10201f;border-radius:12px;padding:10px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 10px;align-items:center;min-height:118px}
+.cell svg{width:clamp(64px,10vw,96px);height:auto;grid-row:span 2}
+.cell .g{font-weight:800;font-size:22px;letter-spacing:.06em}
+.cell .w{font-size:14px;color:#3d4f4d}
+.cell.shows{box-shadow:inset 0 0 0 3px var(--gold)}
+.res{grid-column:1/-1;display:grid;gap:6px;margin-top:6px}
+.bar{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.2em;gap:10px;align-items:center;font-size:14px}
+.bar i{display:block;height:14px;border-radius:7px;background:#2b5c59}
+.bar i span{display:block;height:100%;border-radius:7px;transition:width .35s}
+.bar em{font-style:normal;font-weight:800;text-align:right;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.bar i span{transition:none}}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+.strip{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px}
+.loci{display:grid;grid-template-columns:6.5em repeat(6,minmax(0,1fr));gap:6px;align-items:center;font-size:14px}
+.loci .n{text-align:center;color:var(--mut);font-weight:600}
+.al{height:44px;border-radius:8px;display:grid;place-items:center;font-weight:800;font-size:18px;background:var(--teal2);color:var(--mut)}
+.al.a{background:var(--gold);color:#1b1505}
+.st{grid-column:2/-1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+.st span{text-align:center;font-size:13px;font-weight:600;color:var(--mut);white-space:nowrap}
+.st span.c{color:var(--ink)}.st span.s{color:#b3741c}
+ul.rules{margin:0;padding-left:1.1em}
+ul.rules li{margin-bottom:10px}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:14px;color:var(--mut);font-weight:600}
+td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;font-weight:600}
+.alt{background:var(--teal2)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:0;display:grid;gap:14px}
+.steps li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.steps li h3::before{counter-increment:s;content:counter(s) ". ";color:#c48a1d}
+.pill{display:inline-block;background:#2b2118;color:#fff;border-radius:6px;padding:6px 10px;font-size:14px;font-weight:600;margin:4px 0}
+.pill.t{background:#589690}.pill.o{background:#F09000;color:#1b1505}
+.badges{display:grid;gap:14px}
+.badges div p{margin-top:4px;color:var(--mut);font-size:15px}
+details{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 18px}
+summary{cursor:pointer;font-weight:600;min-height:28px}
+code{font-size:14px;overflow-wrap:anywhere}
+.foot a,.top a{color:inherit}
+.foot{font-size:14px;color:var(--mut);border-top:1px solid var(--line)}
+.scroll{overflow-x:auto}
+@media(max-width:860px){.lab,.two{grid-template-columns:minmax(0,1fr)}.lab .ctl{order:2}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.loci{grid-template-columns:4.8em repeat(6,minmax(0,1fr))}.al{height:36px;font-size:15px}.cell{grid-template-columns:minmax(0,1fr);text-align:center;justify-items:center;min-height:0}.cell svg{grid-row:auto}.cell .g{font-size:18px}.bar{grid-template-columns:6em minmax(0,1fr) 3em}.st span{font-size:11px;white-space:normal}}
+.gn{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+.gsel{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 14px}
+.gsel button{font:600 15px Archivo,sans-serif;min-height:44px;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.gsel button[aria-pressed=true]{background:var(--teal);color:#fff;border-color:var(--teal)}
+.par{display:grid;grid-template-columns:6.5em repeat(6,minmax(0,1fr));gap:6px;align-items:center;font-size:14px;margin-bottom:12px}
+.par button.al{border:0;cursor:pointer;font-family:inherit;width:100%}
+.par button.al:focus-visible,.gsel button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.par .pv{grid-column:2/-1;font-size:14px;color:var(--mut)}
+.par .pv b{color:var(--ink)}
+.al.mx{box-shadow:inset 0 0 0 2px #589690}
+.dist .bar{grid-template-columns:3.5em minmax(0,1fr) 3.6em}
+.dist .bar i{background:var(--teal2)}
+.dist .bar i span{background:#589690}
+.dist .bar.hi i span{background:var(--gold)}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:10px;margin:14px 0}
+.sum div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:14px;color:var(--mut)}
+.sum b{display:block;font-size:26px;color:var(--ink);white-space:nowrap}
+.steps2{display:grid;grid-template-columns:repeat(auto-fit,minmax(15em,1fr));gap:14px;margin-top:6px}
+@media(max-width:860px){.gn{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.par{grid-template-columns:4.8em repeat(6,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+<header class="band top">
+<div class="in">
+<h1>How colour morphs and carriers are inherited in Planet Zoo 2</h1>
+<p class="lead">Every animal has a hidden colour gene with <b>six switches</b>. A switch only shows its colour when the animal has <b>two A copies</b> of it. With one A copy the animal looks normal but is a <b>carrier</b> and can pass the colour on.</p>
+<div class="lab">
+<div class="ctl">
+<label for="sp">Example colour</label>
+<select id="sp"></select>
+<div class="lbl">Mother</div>
+<div class="seg" id="mo" role="group" aria-label="Mother"></div>
+<div class="lbl">Father</div>
+<div class="seg" id="fa" role="group" aria-label="Father"></div>
+<label for="ny">Young from this pair: <span id="nyv"></span></label>
+<input type="range" id="ny" min="1" max="12" value="4">
+<div class="odds" id="odds"></div>
+</div>
+<div class="sq" id="sq" aria-live="polite"></div>
+</div>
+</div>
+</header>
+
+<section class="band">
+<div class="in two">
+<div>
+<h2>The colour gene has six switches, each in two copies</h2>
+<p>Like the four genes you can see in the game (size, longevity, fertility, immunity), the colour gene has six positions. At each position the animal holds two letters: one copy came from its mother, the other from its father. Only the letter <b>A</b> switches a colour on. B, C and D are all normal, so below they are written as <b>n</b>.</p>
+<div class="strip">
+<div class="loci" id="anat"></div>
+</div>
+<p style="margin-top:10px;color:var(--mut);font-size:15px">Example: a grey wolf that looks normal but carries switch 3 (red).</p>
+</div>
+<div>
+<h2>Four rules decide the colour</h2>
+<ul class="rules">
+<li><b>A A at a switch shows that colour.</b> Both copies must be A. The colour is recessive.</li>
+<li><b>One A makes a carrier.</b> The animal looks normal, and each of its young has a 50% chance to get the A copy.</li>
+<li><b>The lowest switch wins.</b> If an animal has A A at more than one switch, only the lowest-numbered one shows. The other is hidden but still passed on.</li>
+<li><b>Which colour a switch means depends on the species.</b> For the grey wolf, switch 1 is white and switch 3 is red. For turtles, switch 1 is albino. Many species use only some switches.</li>
+</ul>
+<p>Each parent gives one of its two copies at every switch, chosen at random. That is why a Punnett square predicts the odds exactly.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="in">
+<h2>Every possible pairing at one switch</h2>
+<div class="scroll">
+<table>
+<thead><tr><th>Parents</th><th>Letters</th><th class="num">Show colour</th><th class="num">Carrier</th><th class="num">Clear</th><th>Good for</th></tr></thead>
+<tbody id="crosses"></tbody>
+</table>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="in two">
+<div>
+<h2>The lowest switch wins</h2>
+<p>This wolf has A A at switch 1 (white) and at switch 3 (red). It shows white. Paired with a mate that only carries switch 3, it can still give red young, because it passes an A at switch 3 every time.</p>
+<div class="strip"><div class="loci" id="win"></div></div>
+</div>
+<div>
+<h2>Carriers are invisible in the game</h2>
+<p>The game's animal info only tells you the colour an animal shows. A carrier looks exactly like a normal animal, and the market has no family data. So two normal-looking parents can surprise you with a coloured cub: both were carriers, and each young had a 1 in 4 chance.</p>
+<p>Sellers sometimes hint at it in the name, such as "ALBINO cA" for an albino carrier. The only reliable way to know is to read the hidden gene, which is what Genetics Inc. does.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt">
+<div class="in two">
+<div>
+<h2>How to breed for a colour</h2>
+<ol class="steps">
+<li><h3>Find carriers or a coloured animal</h3><p>Look for the badge "carrier N" or "shows colour N" on the market and in storage. One coloured animal is worth two carriers: it passes an A to every young.</p></li>
+<li><h3>Pair them with an unrelated partner</h3><p>Coloured × carrier gives 50% coloured young. Carrier × carrier gives 25%. Never pair parent with child or siblings. Take partners from different seller zoos, since offers from one seller are often siblings.</p></li>
+<li><h3>Keep the coloured young</h3><p>Once you have two unrelated coloured animals, every young they have is coloured. From there, pick partners by the visible genes again so the line stays healthy.</p></li>
+<li><h3>Keep carrier sons for later lines</h3><p>Normal-looking young of a coloured parent are all carriers. They are ideal fathers for a second line with other mothers.</p></li>
+</ol>
+</div>
+<div>
+<h2>How <a href="https://github.com/MrPantone/genetics-inc" style="color:inherit">Genetics Inc.</a> shows it</h2>
+<p>The badge on market offers and storage animals adds the colour gene once the helper has read it from memory. Until then it shows only the colour the game itself names.</p>
+<div class="badges">
+<div><span class="pill t">Breeding 82% - Mira | shows colour 3 (Red)</span><p>Has A A at switch 3 and shows it. The name in brackets is the game's own colour name.</p></div>
+<div><span class="pill o">Breeding 68% - Mira | carrier 1,3</span><p>Looks normal, carries switches 1 and 3. Pairs with a carrier of the same switch give 25% coloured young.</p></div>
+<div><span class="pill">Gene avg 54% | no colour</span><p>Gene read, no A anywhere. Its young can become carriers through the other parent, but never show a colour.</p></div>
+</div>
+<p style="margin-top:14px;font-size:15px;color:var(--mut)">The animal names in these badges are examples. Open Animal Storage once after loading so the helper can find storage animals.</p>
+</div>
+</div>
+</section>
+
+<section class="band alt" id="stats">
+<div class="in">
+<h2>The four visible genes follow two simple rules</h2>
+<div class="steps2">
+<div class="strip"><h3>Size and longevity: count A and B</h3><p>Each of the six positions holds two letters, so there are 12 letters in total. The stat is the share of them that are A or B. C and D count as weak. Eleven A or B letters out of 12 gives 91%.</p></div>
+<div class="strip"><h3>Fertility and immunity: count mixed pairs</h3><p>The stat is the share of the six positions where the two letters are different. A pair like A C counts, but A A does not, whatever the letter. Five mixed pairs out of 6 gives 83%.</p></div>
+</div>
+<p style="margin-top:12px">The game always rounds down. Size and longevity can only show 0, 8, 16, 25, 33, 41, 50, 58, 66, 75, 83, 91 or 100%. Fertility and immunity can only show 0, 16, 33, 50, 66, 83 or 100%. Each young gets one random letter from its mother and one from its father at every position, just like the colour switches.</p>
+<div class="gn" style="margin-top:22px">
+<div>
+<div class="gsel" id="gsel" role="group" aria-label="Gene"></div>
+<div id="gpar"></div>
+<p style="font-size:15px;color:var(--mut)">Tap a letter to change it. The example parents are made up.</p>
+</div>
+<div>
+<h3 id="dh"></h3>
+<div class="sum" id="gsum"></div>
+<div class="res dist" id="gdist"></div>
+</div>
+</div>
+</div>
+</section>
+
+<section class="band">
+<div class="in">
+<details>
+<summary>Technical notes, for modders</summary>
+<p style="margin-top:10px">The game keeps a table of park animals with 400 bytes per animal. The four visible genes sit at offset <code>+0x1e</code>, one byte per letter (A=0, B=1, C=2, D=3). The hidden colour gene is a fifth block of 12 bytes at <code>+0x5f</code>: bytes 1 to 6 are the copy from the mother, bytes 7 to 12 the copy from the father, switch 1 first. A child's first letter comes from the mother and the second from the father.</p>
+<p>The visible genes follow the same layout: fertility and immunity count mixed pairs, size and longevity count A and B letters out of 12, and the game rounds down. Switch N corresponds to the game's morph index N − 1 (wolf: morph 0 white, morph 2 red). Checked on wolves, warthogs and turtles, with no exceptions found.</p>
+</details>
+</div>
+</section>
+
+<footer class="band foot"><div class="in"><p>Read from live game memory and confirmed against animals in a real zoo. The colour behind each switch is only known for some species so far.</p><p>Made for <a href="https://github.com/MrPantone/genetics-inc">Genetics Inc.</a>, a free Planet Zoo 2 mod that shows carriers and colour genes on market and storage badges. Download it on <a href="https://www.nexusmods.com/planetzoo2/mods/96">Nexus Mods</a>.</p></div></footer>
+
+<script>
+{
+const SP=[
+ {id:'wr',name:'Grey wolf, switch 3: red',sw:3,col:'#b5562a',norm:'#8b9096',shape:'wolf',cname:'red'},
+ {id:'ww',name:'Grey wolf, switch 1: white',sw:1,col:'#f4f1ea',norm:'#8b9096',shape:'wolf',cname:'white'},
+ {id:'ta',name:'Turtle, switch 1: albino',sw:1,col:'#f3dfa0',norm:'#5f7f45',shape:'turtle',cname:'albino'}
+];
+const KIND={s:['A','A'],c:['A','n'],n:['n','n']};
+const LAB={s:['Shows','A A'],c:['Carrier','A n'],n:['Clear','n n']};
+const st={sp:'wr',mo:'c',fa:'c',ny:4};
+const $=id=>document.getElementById(id);
+const svgFor=(sp,fill)=>sp.shape=='wolf'
+ ?`<svg viewBox="0 0 100 70" aria-hidden="true"><ellipse cx="50" cy="64" rx="36" ry="4" fill="#0003"/><path d="M20 58 L26 34 L22 12 L36 26 L48 24 L60 12 L60 30 L84 40 Q90 44 84 48 L62 52 L58 58 Z" fill="${fill}" stroke="#1d2a29" stroke-width="2" stroke-linejoin="round"/><path d="M26 34 L36 26 L48 24 L60 30 L44 44 Z" fill="#fff3"/><circle cx="58" cy="36" r="2.6" fill="#1d2a29"/><circle cx="85" cy="44" r="2.4" fill="#1d2a29"/><path d="M24 15 L33 26 L27 28Z" fill="#0002"/></svg>`
+ :`<svg viewBox="0 0 100 70" aria-hidden="true"><ellipse cx="50" cy="64" rx="38" ry="4" fill="#0003"/><path d="M24 58 L20 64 L30 64 L32 56Z M66 58 L66 64 L76 64 L72 56Z" fill="${fill}" stroke="#1d2a29" stroke-width="2"/><path d="M74 48 Q88 38 94 46 Q94 54 82 54 Z" fill="${fill}" stroke="#1d2a29" stroke-width="2"/><circle cx="88" cy="46" r="2.2" fill="#1d2a29"/><path d="M14 56 Q16 22 48 20 Q80 22 80 56 Z" fill="${fill}" stroke="#1d2a29" stroke-width="2"/><path d="M30 54 L36 34 L48 28 L60 34 L66 54 M36 34 L60 34 M48 28 L48 54" fill="none" stroke="#1d2a2955" stroke-width="2"/><path d="M20 42 Q26 26 44 23" fill="none" stroke="#fff6" stroke-width="3"/></svg>`;
+const segHtml=who=>['s','c','n'].map(k=>`<button type="button" data-w="${who}" data-k="${k}" aria-pressed="${st[who]==k}">${LAB[k][0]}<small>${LAB[k][1]}</small></button>`).join('');
+$('sp').innerHTML=SP.map(s=>`<option value="${s.id}">${s.name}</option>`).join('');
+const pct=x=>Math.round(x*100)+'%';
+function draw(){
+ const sp=SP.find(s=>s.id==st.sp);
+ $('mo').innerHTML=segHtml('mo');$('fa').innerHTML=segHtml('fa');
+ const m=KIND[st.mo],f=KIND[st.fa];let cnt={s:0,c:0,n:0};
+ let h=`<div></div><div class="hd">Father's copy<b>${f[0]}</b></div><div class="hd">Father's copy<b>${f[1]}</b></div>`;
+ m.forEach((a,i)=>{
+  h+=`<div class="hd rh">Mother <b>${a}</b></div>`;
+  f.forEach(b=>{
+   const n=(a=='A')+(b=='A');const k=n==2?'s':n==1?'c':'n';cnt[k]++;
+   const w=k=='s'?`Shows ${sp.cname}`:k=='c'?'Normal look, carrier':'Normal, clear';
+   h+=`<div class="cell ${k=='s'?'shows':''}">${svgFor(sp,k=='s'?sp.col:sp.norm)}<div class="g">${a} ${b}</div><div class="w">${w}</div></div>`;
+  });
+ });
+ const rows=[['Show '+sp.cname,cnt.s/4,sp.col=='#f4f1ea'?'#e8e2d2':sp.col],['Carrier',cnt.c/4,'#f2b33d'],['Clear',cnt.n/4,'#9fb3af']];
+ h+=`<div class="res">${rows.map(r=>`<div class="bar"><span>${r[0]}</span><i><span style="width:${r[1]*100}%;background:${r[2]}"></span></i><em>${pct(r[1])}</em></div>`).join('')}</div>`;
+ $('sq').innerHTML=h;
+ const p=cnt.s/4,at=1-(1-p)**st.ny;
+ $('nyv').textContent=st.ny;
+ $('odds').innerHTML=p==0?`No young of this pair can show ${sp.cname}. ${cnt.c?'Some will be carriers.':''}`:`Chance of at least one ${sp.cname} young in ${st.ny}: <strong>${pct(at)}</strong>`;
+}
+document.addEventListener('click',e=>{const b=e.target.closest('.seg button');if(!b)return;st[b.dataset.w]=b.dataset.k;draw();});
+$('sp').addEventListener('change',e=>{st.sp=e.target.value;draw();});
+$('ny').addEventListener('input',e=>{st.ny=+e.target.value;draw();});
+const lociHtml=(rows,status)=>`<div></div>${[1,2,3,4,5,6].map(n=>`<div class="n">${n}</div>`).join('')}`+rows.map(r=>`<div>${r[0]}</div>${r[1].split('').map(c=>`<div class="al ${c=='A'?'a':''}">${c}</div>`).join('')}`).join('')+`<div class="st">${status.map(s=>`<span class="${s[1]}">${s[0]}</span>`).join('')}</div>`;
+$('anat').innerHTML=lociHtml([['Mother','nnAnnn'],['Father','nnnnnn']],[['clear',''],['clear',''],['carrier','c'],['clear',''],['clear',''],['clear','']]);
+$('win').innerHTML=lociHtml([['Mother','AnAnnn'],['Father','AnAnnn']],[['shows','s'],['clear',''],['hidden','c'],['clear',''],['clear',''],['clear','']]);
+const CR=[['Shows × shows','AA × AA',1,0,0,'Pure coloured line'],['Shows × carrier','AA × An',.5,.5,0,'Fast start from one coloured animal'],['Shows × clear','AA × nn',0,1,0,'Making carriers for other lines'],['Carrier × carrier','An × An',.25,.5,.25,'Finding colour in normal-looking stock'],['Carrier × clear','An × nn',0,.5,.5,'Little, half the young carry'],['Clear × clear','nn × nn',0,0,1,'No colour possible']];
+$('crosses').innerHTML=CR.map(r=>`<tr><td>${r[0]}</td><td style="white-space:nowrap">${r[1]}</td><td class="num">${pct(r[2])}</td><td class="num">${pct(r[3])}</td><td class="num">${pct(r[4])}</td><td>${r[5]}</td></tr>`).join('');
+const GS=[{id:'size',n:'Size',t:'ab'},{id:'longevity',n:'Longevity',t:'ab'},{id:'fertility',n:'Fertility',t:'mx'},{id:'immunity',n:'Immunity',t:'mx'}];
+const LET='ABCD';
+const gs={g:'size',
+ size:{mo:['AB','CA','DD','BA','CB','AC'],fa:['BB','AC','DA','CC','AB','BD']},
+ longevity:{mo:['AA','BC','CD','AB','DD','BA'],fa:['CB','AA','BD','CA','AC','DB']},
+ fertility:{mo:['AA','BC','CD','AB','DD','BA'],fa:['CB','AA','BD','CA','AC','DB']},
+ immunity:{mo:['AC','BB','DA','CC','AB','BD'],fa:['BA','CD','AA','DB','CC','AD']}};
+const gv=(pairs,t)=>t=='ab'?Math.floor(100*pairs.reduce((k,p)=>k+(p[0]<'C')+(p[1]<'C'),0)/12+1e-9):Math.floor(100*pairs.filter(p=>p[0]!=p[1]).length/6+1e-9);
+const steps=t=>t=='ab'?[...Array(13).keys()].map(k=>Math.floor(100*k/12+1e-9)):[...Array(7).keys()].map(k=>Math.floor(100*k/6+1e-9));
+function gdraw(){
+ const G=GS.find(x=>x.id==gs.g),P=gs[gs.g];
+ $('gsel').innerHTML=GS.map(x=>`<button type="button" data-g="${x.id}" aria-pressed="${x.id==gs.g}">${x.n}</button>`).join('');
+ const row=(who,lab)=>{const pr=P[who];
+  const cell=(i,j)=>{const c=pr[i][j];const good=G.t=='ab'?(c<'C'):false;const mx=G.t=='mx'&&pr[i][0]!=pr[i][1];return `<button type="button" class="al ${good?'a':''} ${mx?'mx':''}" data-p="${who}" data-i="${i}" data-j="${j}" aria-label="${lab} position ${i+1} copy ${j+1}: ${c}">${c}</button>`;};
+  return `<div class="par"><div></div>${[1,2,3,4,5,6].map(n=>`<div class="n" style="text-align:center;color:var(--mut);font-weight:600">${n}</div>`).join('')}<div>${lab}<br><small style="color:var(--mut)">1st letters</small></div>${pr.map((_,i)=>cell(i,0)).join('')}<div><small style="color:var(--mut)">2nd letters</small></div>${pr.map((_,i)=>cell(i,1)).join('')}<div class="pv">${G.n}: <b>${gv(pr,G.t)}%</b></div></div>`;};
+ $('gpar').innerHTML=row('mo','Mother')+row('fa','Father');
+ const dist=new Map(steps(G.t).map(v=>[v,0]));
+ const opts=P.mo.map((m,i)=>{const o=[];for(const a of m)for(const b of P.fa[i])o.push(a+b);return o;});
+ const rec=(i,acc)=>{if(i==6){const v=gv(acc,G.t);dist.set(v,dist.get(v)+1/4096);return;}for(const o of opts[i])rec(i+1,acc.concat([o]));};
+ rec(0,[]);
+ const best=Math.max(gv(P.mo,G.t),gv(P.fa,G.t));
+ let avg=0,ge=0,mx=0;for(const [v,p] of dist){avg+=v*p;if(v>=best)ge+=p;if(p>mx)mx=p;}
+ const top=[...dist].filter(e=>e[1]>0).pop()[0];
+ $('dh').textContent=`What their young can get for ${G.n.toLowerCase()}`;
+ $('gsum').innerHTML=`<div><b>${Math.round(avg)}%</b>average young</div><div><b>${top}%</b>best possible</div><div><b>${pct(ge)}</b>match or beat the better parent</div>`;
+ $('gdist').innerHTML=[...dist].reverse().map(([v,p])=>`<div class="bar ${v>=best&&p>0?'hi':''}"><span>${v}%</span><i><span style="width:${mx?p/mx*100:0}%"></span></i><em>${p>0&&p<.005?'<1%':pct(p)}</em></div>`).join('');
+}
+document.addEventListener('click',e=>{
+ const g=e.target.closest('#gsel button');if(g){gs.g=g.dataset.g;gdraw();return;}
+ const b=e.target.closest('#gpar button.al');if(!b)return;
+ const pr=gs[gs.g][b.dataset.p],i=+b.dataset.i,j=+b.dataset.j;const c=LET[(LET.indexOf(pr[i][j])+1)%4];
+ pr[i]=j?pr[i][0]+c:c+pr[i][1];gdraw();
+ const nb=document.querySelector(`#gpar button[data-p="${b.dataset.p}"][data-i="${i}"][data-j="${j}"]`);if(nb)nb.focus();
+});
+gdraw();
+draw();
+}
+</script>
+</body>
+</html>
