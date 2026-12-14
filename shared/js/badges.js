@@ -137,33 +137,37 @@ const RING = { slots: 24, r: 28.5, w: 3.6, edge: 0.9, round: 1, gap: 3, start: -
 // the round picture is not the portrait box (AnimalPortrait_root, medium =
 // 4.44rem square) but its sticker (AnimalPortrait_stickerContainer, medium:
 // top/left 0.944rem, 3.5rem round, so its centre sits 0.47rem right of and
-// below the box centre). Centre and size come from that element as laid
-// out, in the coordinates of the portrait's offset parent (which our nodes
-// share); scale 1 = a 56 px picture (MrPantone's mock-up, ring r = 28.5).
+// below the box centre). 14.12. (3rd screenshot: on the storage page the ring
+// sat ~15 px right of the picture; offsets added up differently there): the
+// sticker is measured on screen (getBoundingClientRect) against the box our
+// nodes are positioned in (their own offsetParent), so the same on every
+// page. Scale 1 = a 56 px picture (MrPantone's mock-up, ring r = 28.5).
 // null while it has no layout.
 const PIC_D = 56;
-function picCentre(row) {
-    const p = row.querySelector('.MarketAnimalListItem_portrait');
-    if (!p || !p.parentNode) return null;
-    const w = p.offsetWidth || 0, h = p.offsetHeight || 0;
-    if (!(w > 0) || !(h > 0)) return null;
+const portraitOf = row => row.querySelector('.MarketAnimalListItem_portrait');
+function picCentre(row, p, ref) {
+    if (!p || !ref) return null;
+    const pr = p.getBoundingClientRect(), br = ref.getBoundingClientRect();
+    if (!(pr.width > 0) || !(pr.height > 0)) return null;
+    const bl = br.left + (ref.clientLeft || 0), bt = br.top + (ref.clientTop || 0);
     const st = p.querySelector('.AnimalPortrait_stickerContainer');
-    let x, y, d;
-    if (st && st.offsetWidth > 0) {
-        d = st.offsetWidth;
-        x = (st.offsetLeft || 0) + d / 2;
-        y = (st.offsetTop || 0) + (st.offsetHeight || d) / 2;
-        // offsets of the sticker are inside the portrait root (position:relative)
-        if (st.offsetParent === p) { x += p.offsetLeft || 0; y += p.offsetTop || 0; }
-        else { const pr = p.getBoundingClientRect(), sr = st.getBoundingClientRect(); x = (p.offsetLeft || 0) + sr.left - pr.left + d / 2; y = (p.offsetTop || 0) + sr.top - pr.top + sr.height / 2; }
+    const sr = st ? st.getBoundingClientRect() : null;
+    let x, y, d, how;
+    if (sr && sr.width > 0 && sr.height > 0) {
+        d = sr.width;
+        x = sr.left + sr.width / 2 - bl;
+        y = sr.top + sr.height / 2 - bt;
+        how = 'Sticker gemessen';
     }
     else {
         // no sticker (yet): the game's CSS, 3.5rem at 0.944rem in 4.44rem
-        d = w * 3.5 / 4.4444;
-        x = (p.offsetLeft || 0) + w * (0.9444 + 1.75) / 4.4444;
-        y = (p.offsetTop || 0) + h * (0.9444 + 1.75) / 4.4444;
+        d = pr.width * 3.5 / 4.4444;
+        x = pr.left + pr.width * 2.6944 / 4.4444 - bl;
+        y = pr.top + pr.height * 2.6944 / 4.4444 - bt;
+        how = 'Fallback CSS-Werte';
     }
-    return { p, x, y, k: d / PIC_D };
+    badgeNote(`Ring: ${how} (${onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : 'andere Seite')})`);
+    return { x, y, k: d / PIC_D };
 }
 // our nodes right after the picture, in this order (only moved when out of place)
 function afterPicture(p, nodes) {
@@ -310,53 +314,58 @@ function dropColour(row) {
 function paintColour(row, badge, on) {
     const c = badge._colour;
     if (!c) { dropColour(row); return; }
-    const pc = picCentre(row);
-    if (!pc) {
+    const p = portraitOf(row);
+    const sp = c.species, cols = colourList(sp, c.me), young = c.young || [];
+    let ring = ourChild(row, RING_CLASS), back = ourChild(row, YOUNG_BACK_CLASS), front = ourChild(row, YOUNG_CLASS);
+    if (!cols.length && ring) { ring.remove(); ring = null; }
+    if (cols.length && !ring) {
+        ring = document.createElement('div');
+        ring.className = RING_CLASS;
+        ring.style.cssText = 'position:absolute;pointer-events:none;opacity:0;';
+    }
+    if (ring) {
+        const key = JSON.stringify(cols);
+        if (ring.dataset.k != key) { ring.dataset.k = key; ring.innerHTML = ringSvg(cols); }
+    }
+    // the young badge: starts 14 px right of the picture's centre, its
+    // middle 26 px below it; none when the young get no colour
+    const ykey = JSON.stringify(young);
+    if (!young.length || !back || !front || front.dataset.k != ykey) {
+        if (back) back.remove();
+        if (front) front.remove();
+        back = front = null;
+        if (young.length) {
+            back = youngLayer(YOUNG_BACK_CLASS, sp, young, true);
+            front = youngLayer(YOUNG_CLASS, sp, young, false);
+            front.dataset.k = ykey;
+            back.style.opacity = '0';
+            front.style.opacity = '0';
+        }
+    }
+    // young background, ring, young chips: behind the game's badges
+    if (p && p.parentNode) afterPicture(p, [back, ring, front]);
+    const mine = ring || front;
+    const pc = mine && p ? picCentre(row, p, mine.offsetParent || p.offsetParent || p.parentNode) : null;
+    if (mine && !pc) {
         // no layout yet (new page): try again in a moment
         if ((row._colTries = (row._colTries || 0) + 1) < 8) setTimeout(() => { if (badge.parentElement) refreshRow(row); }, 60);
     }
-    else {
+    else if (pc) {
         row._colTries = 0;
-        const sp = c.species;
-        // the ring
-        const cols = colourList(sp, c.me);
-        let ring = ourChild(row, RING_CLASS);
-        if (!cols.length) { if (ring) ring.remove(); }
-        else {
+        if (ring) {
             const size = RING.box * pc.k;
-            if (!ring) {
-                ring = document.createElement('div');
-                ring.className = RING_CLASS;
-                ring.style.cssText = 'position:absolute;pointer-events:none;';
-            }
             ring.style.width = `${f2(size)}px`;
             ring.style.height = `${f2(size)}px`;
             ring.style.left = `${f2(pc.x - size / 2)}px`;
             ring.style.top = `${f2(pc.y - size / 2)}px`;
-            const key = JSON.stringify(cols);
-            if (ring.dataset.k != key) { ring.dataset.k = key; ring.innerHTML = ringSvg(cols); }
+            ring.style.opacity = '1';
         }
-        // the young badge: starts 14 px right of the picture's centre, its
-        // middle 26 px below it; none when the young get no colour
-        const young = c.young || [];
-        let back = ourChild(row, YOUNG_BACK_CLASS), front = ourChild(row, YOUNG_CLASS);
-        const ykey = JSON.stringify(young);
-        if (!young.length) { if (back) back.remove(); if (front) front.remove(); }
-        else {
-            if (!back || !front || front.dataset.k != ykey) {
-                if (back) back.remove();
-                if (front) front.remove();
-                back = youngLayer(YOUNG_BACK_CLASS, sp, young, true);
-                front = youngLayer(YOUNG_CLASS, sp, young, false);
-                front.dataset.k = ykey;
-            }
-            for (const n of [back, front]) {
-                n.style.left = `${f2(pc.x + 14 * pc.k)}px`;
-                n.style.top = `${f2(pc.y + 26 * pc.k - YOUNG_H / 2)}px`;
-            }
+        for (const n of [back, front]) {
+            if (!n) continue;
+            n.style.left = `${f2(pc.x + 14 * pc.k)}px`;
+            n.style.top = `${f2(pc.y + 26 * pc.k - YOUNG_H / 2)}px`;
+            n.style.opacity = '1';
         }
-        // young background, ring, young chips: behind the game's badges
-        afterPicture(pc.p, [young.length ? back : null, cols.length ? ring : null, young.length ? front : null]);
     }
     // the hover badge: right of the breeding badge, same height, font and
     // rounding, PZ2 pink with white text; one text node
@@ -532,6 +541,12 @@ export function listingOfRow(row, byName, taken = null) {
 let errLog = null;
 const errSeen = new Set();
 export function setBadgeErrorLog(fn) { errLog = fn; }
+// a note for the page's log, once per text
+function badgeNote(msg) {
+    if (errSeen.has(msg)) return;
+    errSeen.add(msg);
+    try { if (errLog) errLog(msg); else console.log(msg); } catch (x) { /* nothing more to do */ }
+}
 function badgeError(e, l) {
     const msg = String((e && e.message) || e);
     if (errSeen.has(msg)) return;
