@@ -173,15 +173,28 @@ function noteText(l, c0, key) {
     // a text found to be plain coat: what was learned from it goes
     if (was !== false && textVerdict(k, t) === false) dropName(k, t);
 }
+// 14.12. (wolf Fabio "x 2", the wolf has variants at 1 and 3 only): AA at a
+// position the Zoopedia lists no variant for is no visible colour; counted
+// as plain coat (also for what was stored before this check)
+function textCounts(k, t) {
+    const e = (textMap()[k] || {})[t];
+    if (!e) return null;
+    const zp = zooPositions(k);
+    if (!zp) return e;
+    const pos = {};
+    let aa = 0;
+    for (const n of Object.keys(e.pos || {})) if (zp.includes(Number(n))) { pos[n] = e.pos[n]; aa += e.pos[n]; }
+    return { aa, plain: e.plain + (e.aa - aa), pos };
+}
 // true = colour variant, false = plain coat, null = no read genes yet
 function textVerdict(k, t) {
-    const e = (textMap()[k] || {})[t];
+    const e = textCounts(k, t);
     if (!e || !(e.aa + e.plain)) return null;
     return e.aa > e.plain;
 }
 // the position most offers with this text show (0 = unknown)
 function textPosition(k, t) {
-    const e = (textMap()[k] || {})[t];
+    const e = textCounts(k, t);
     if (!e || !(e.aa > e.plain)) return 0;
     let best = 0, bn = 0;
     for (const n of Object.keys(e.pos || {})) if (e.pos[n] > bn) { bn = e.pos[n]; best = Number(n); }
@@ -302,10 +315,17 @@ export function morphLabel(name) {
 }
 export const colourName = (sp, n) => ((nameMap()[spKey(sp)] || {})[n] || (zooMap()[zooKey(sp)] || {})[n] || '');
 // the colour positions that are real variants for a species, or null (unknown)
-function realPositions(sp) {
+// 14.12.: the Zoopedia's variant positions of a species, null when it does
+// not list the species (yet). Where it lists one, only its positions count
+// (wolf Fabio showed "2" from a position learned off a plain coat text).
+function zooPositions(sp) {
     const z = zooMap()[zooKey(sp)];
+    return z ? Object.keys(z).filter(i => /^\d+$/.test(i)).map(Number) : null;
+}
+function realPositions(sp) {
+    const zp = zooPositions(sp);
+    if (zp) return zp;
     const learned = realMap()[spKey(sp)] || [];
-    if (z) return [...new Set(Object.keys(z).filter(i => /^\d+$/.test(i)).map(Number).concat(learned))];
     return learned.length ? learned : null;
 }
 // the position of a variant the game shows by name ("Leuzistisch: ...")
@@ -315,10 +335,12 @@ function positionOfName(sp, vis) {
     // 14.12.: what the read genes of offers with this text showed
     const tp = textPosition(spKey(sp), textOf(vis));
     if (tp) return tp;
+    const zp = zooPositions(sp);
+    const ok = n => n && (!zp || zp.includes(n));
     const low = t => String(t || '').trim().toLowerCase();
     for (const src of [nameMap()[spKey(sp)] || {}, zooMap()[zooKey(sp)] || {}]) {
         const n = Object.keys(src).find(i => src[i] && (short(src[i]) == v || low(src[i]) == low(vis) || low(src[i]) == low(v)));
-        if (n) return Number(String(n).replace(/^d/, ''));
+        if (n && ok(Number(String(n).replace(/^d/, '')))) return Number(String(n).replace(/^d/, ''));
     }
     return 0;
 }
