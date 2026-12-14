@@ -47,11 +47,11 @@ export const COLOUR_SWITCHES = {
     },
     "carp_koi": {
         "1": "Karasu",
-        "2": "Tanch?",
+        "2": "Tancho",
         "3": "Orenji Ogon",
         "4": "Asagi",
         "5": "Aka Matsuba",
-        "6": "Bekk?"
+        "6": "Bekko"
     },
     "cheetah": {
         "1": "Spotless",

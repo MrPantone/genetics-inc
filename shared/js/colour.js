@@ -484,8 +484,8 @@ export function youngShares(me, pa) {
     let none = 1;
     for (let n = 1; n <= 6; n++) {
         const p = pass(me, n) * pass(pa, n);
-        if (!p) continue;
-        out.push({ col: n, pct: Math.max(1, Math.round(p * none * 100)) });
+        // 14.12.: a lower switch that is AA for sure leaves nothing (was "1 %")
+        if (p && none > 0) out.push({ col: n, pct: Math.max(1, Math.round(p * none * 100)) });
         none *= 1 - p;
     }
     return out.sort((a, b) => b.pct - a.pct || a.col - b.col);
@@ -505,18 +505,22 @@ export function colourBadgeData(l, m) {
 
 // 14.12. (MrPantone, colour display variant B): a short colour word for the
 // hover text, from the variant's name (Zoopedia, else the fixed list):
-// "Blue Morph" -> "Blau" on a German UI, "Blue" on an English one
+// "Blue Morph" -> "Blau" on a German UI, "Blue" on an English one. 14.12.:
+// only a name made of these words alone is put into German; a proper variant
+// name (cichlid "Nkonde 'Yellow Rainbow'") stays as the game names it
 const WORD_DE = [
     [/\bPart-/g, 'Teil-'], [/Pseudomelanistic/g, 'Pseudomelanistisch'], [/Hypomelanistic/g, 'Hypomelanistisch'], [/Amelanistic/g, 'Amelanistisch'],
     [/Melanistic/g, 'Melanistisch'], [/Leucistic/g, 'Leuzistisch'], [/Erythristic/g, 'Erythristisch'], [/Xanthic/g, 'Xanthisch'],
     [/Spotless/g, 'Ungefleckt'], [/Yellow/g, 'Gelb'], [/Blue/g, 'Blau'], [/White/g, 'Weiß'], [/Black/g, 'Schwarz'], [/Brown/g, 'Braun'],
     [/Red/g, 'Rot'], [/Golden/g, 'Golden'], [/Copper/g, 'Kupfer'], [/Coffee/g, 'Kaffee'], [/Ivory/g, 'Elfenbein'], [/Olive/g, 'Oliv'],
-    [/King/g, 'König'], [/Darker/g, 'Dunkler'], [/Lighter/g, 'Heller'], [/Indian Ocean/g, 'Indischer Ozean'], [/Pacific Ocean/g, 'Pazifik'],
+    [/King/g, 'König'], [/Darker/g, 'Dunkler'], [/Lighter/g, 'Heller'],
 ];
+const PLAIN_WORDS = /^(Part|Pseudomelanistic|Hypomelanistic|Amelanistic|Melanistic|Leucistic|Erythristic|Xanthic|Albino|Spotless|Yellow|Blue|White|Black|Brown|Red|Golden|Copper|Coffee|Ivory|Olive|King|Darker|Lighter)$/;
 export function colourWord(sp, n, vis = '') {
     const name = short((n && (colourName(sp, n) || (COLOUR_SWITCHES[zooKey(sp)] || {})[n])) || vis);
     let t = name.replace(/[\s-]*(Morph|Morphe|Variation|Variante|Farbvariante)$/i, '').trim() || name;
     if (isEnglish()) return morphLabel(t);
+    if (!t.split(/[\s-]+/).every(w => PLAIN_WORDS.test(w))) return t;
     for (const [re, de] of WORD_DE) t = t.replace(re, de);
     return t;
 }

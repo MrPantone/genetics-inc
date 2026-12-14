@@ -119,7 +119,8 @@ function colourList(sp, x) {
     return by(x.shows).map(n => [chipColour(sp, n, x.vis)[0], true]).concat(by(x.carries).map(n => [chipColour(sp, n, '')[0], false]));
 }
 
-// ---- the ring: 24 fixed slots (2, 3 and 4 colours share them evenly), from
+// ---- the ring: 24 fixed slots (1, 2, 3, 4 and 6 colours share them evenly;
+// 30 for 5 colours, 14.12.), from
 // top left (-45 deg) clockwise; 3 px between colours and between dashes; each
 // piece 3.6 px of colour with a 0.9 px black rim all round, corners rounded
 const RING = { slots: 24, r: 28.5, w: 3.6, edge: 0.9, round: 1, gap: 3, start: -45, box: 66 };
@@ -143,7 +144,8 @@ function ringSvg(cols) {
         front = `<circle cx="${C}" cy="${C}" r="${R.r}" fill="none" stroke="${cols[0][0]}" stroke-width="${R.w}"/>`;
     }
     else {
-        const u = 360 / R.slots, per = R.slots / cols.length, half = deg(R.gap) / 2, c = deg(R.round);
+        const slots = cols.length == 5 ? 30 : R.slots;
+        const u = 360 / slots, per = slots / cols.length, half = deg(R.gap) / 2, c = deg(R.round);
         const r0 = R.r - R.w / 2 + R.round, r1 = R.r + R.w / 2 - R.round;
         const piece = (a0, a1, col) => {
             const b0 = a0 + c, b1 = a1 - c, L = b1 - b0 > 180 ? 1 : 0;
