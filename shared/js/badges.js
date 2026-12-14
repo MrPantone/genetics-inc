@@ -233,7 +233,7 @@ export function markSelected() {
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
         const badge = row.querySelector('.' + BADGE_CLASS);
         if (!badge) return;
-        const sel = !!row.querySelector('.MarketAnimalListItem_label.white') || !!row.querySelector('input[type=checkbox]:checked');
+        const sel = !!row.querySelector('.MarketAnimalListItem_label.white') || [...row.querySelectorAll('input[type=checkbox]')].some(i => i.checked);
         badge.dataset.sel = sel ? '1' : '';
         refreshRow(row);
     });
