@@ -182,7 +182,14 @@ function noteText(l, c0, key) {
 // as plain coat (also for what was stored before this check)
 // a text that names a colour morph (melanistic, albino, ...) is a variant
 // wherever its AA sits, in case the Zoopedia's list of a species is short
-const MORPH_WORD = /albin|leu[cz]is|melanis|erythris|xanthi|piebald|gescheckt|isabell|spotless|king/i;
+// 14.12. (MrPantone): Piebald / gescheckt is the standard coat, no morph
+const MORPH_WORD = /albin|leu[cz]is|melanis|erythris|xanthi|isabell|spotless|king/i;
+// 14.12. (MrPantone): the Zoopedia lists "Piebald" for puffer, nyala, bactrian
+// camel, Indian elephant and blacktip reef shark (switch 6); it is their plain
+// coat, so AA there shows no colour variant
+const PLAIN_COAT = /piebald|gescheckt/i;
+const switchName = (sp, n) => (zooMap()[zooKey(sp)] || {})[n] || (COLOUR_SWITCHES[zooKey(sp)] || {})[n] || '';
+const plainSwitch = (sp, n) => !!n && PLAIN_COAT.test(short(switchName(sp, n)));
 function textCounts(k, t) {
     const e = (textMap()[k] || {})[t];
     if (!e) return null;
@@ -255,7 +262,7 @@ export function visibleMorph(l) {
 export function morphKey(l) {
     const raw = String((l && l.morph) || '').replace(/^colour morph\s*/, '');
     const m = raw.match(/_Variation_ColourMorph(\d+)(?:_|\]|$)/i);
-    if (m) return { switchNo: Number(m[1]) + 1 };
+    if (m) return { switchNo: plainSwitch(l.species, Number(m[1]) + 1) ? 0 : Number(m[1]) + 1 };
     if (/_Variation_(Male|Female)(?:_|\]|$)/i.test(raw)) return { switchNo: 0 };
     return null;
 }
@@ -345,7 +352,7 @@ export const colourName = (sp, n) => ((nameMap()[spKey(sp)] || {})[n] || (zooMap
 function zooPositions(sp) {
     // the Zoopedia as read in this game, else the fixed list (colourlist.js)
     const z = zooMap()[zooKey(sp)] || COLOUR_SWITCHES[zooKey(sp)];
-    return z ? Object.keys(z).filter(i => /^\d+$/.test(i)).map(Number) : null;
+    return z ? Object.keys(z).filter(i => /^\d+$/.test(i) && !PLAIN_COAT.test(short(z[i]))).map(Number) : null;
 }
 function realPositions(sp) {
     const zp = zooPositions(sp);
@@ -443,7 +450,8 @@ export function poolBeaconText(entries) {
 // 06.12. (MrPantone, badge variant 6): colour badge data for a row: what the
 // animal shows / carries, what its partner shows / carries, the best colour
 // chance of the young. null when there is nothing to show.
-// { me: {shows, carries, unknown, vis}, partner: {...}|null, young: {col, pct}|null, species }
+// { me: {shows, carries, unknown, vis}, partner: {...}|null, young: [{col, pct}]|null, species }
+// young: null = not known (a side unknown), [] = no colour
 function sideOf(x) {
     if (!x || !x.genes) return null;
     const c0 = colourOfListing(x);
@@ -466,23 +474,51 @@ function sideOf(x) {
     }
     return { shows: c.shows, carries: c.carries, unknown: false, vis };
 }
+// 14.12. (MrPantone, colour display variant B): every colour the young can
+// show, with its share. Per switch a parent passes A with 1 (shows), 1/2
+// (carries) or 0; the young shows the lowest switch where it got AA, so a
+// switch counts only where no lower one is AA. Sorted by share, largest first.
+export function youngShares(me, pa) {
+    const pass = (c, n) => (c.shows.includes(n) ? 1 : (c.carries.includes(n) ? 0.5 : 0));
+    const out = [];
+    let none = 1;
+    for (let n = 1; n <= 6; n++) {
+        const p = pass(me, n) * pass(pa, n);
+        if (!p) continue;
+        out.push({ col: n, pct: Math.max(1, Math.round(p * none * 100)) });
+        none *= 1 - p;
+    }
+    return out.sort((a, b) => b.pct - a.pct || a.col - b.col);
+}
 export function colourBadgeData(l, m) {
     const me = sideOf(l), pa = m ? sideOf(m) : null;
     if (!me) return null;
-    let young = null;
-    if (pa && !me.unknown && !pa.unknown) {
-        const state = (c, n) => (c.shows.includes(n) ? 2 : (c.carries.includes(n) ? 1 : 0));
-        for (let n = 1; n <= 6; n++) {
-            const p = state(me, n) * state(pa, n) * 25;
-            if (p && (!young || p > young.pct)) young = { col: n, pct: p };
-        }
-    }
+    const young = pa && !me.unknown && !pa.unknown ? youngShares(me, pa) : null;
     const has = x => x && (x.shows.length || x.carries.length || x.vis);
-    if (!has(me) && !has(pa) && !young) return null;
+    const some = young && young.length;
+    if (!has(me) && !has(pa) && !some) return null;
     // 06.12. (MrPantone): this animal has no colour and the young get none:
     // no colour badge at all (the partner's colours alone say nothing here)
-    if (!me.unknown && !has(me) && !young) return null;
+    if (!me.unknown && !has(me) && !some) return null;
     return { me, partner: pa, young, species: l.species };
+}
+
+// 14.12. (MrPantone, colour display variant B): a short colour word for the
+// hover text, from the variant's name (Zoopedia, else the fixed list):
+// "Blue Morph" -> "Blau" on a German UI, "Blue" on an English one
+const WORD_DE = [
+    [/\bPart-/g, 'Teil-'], [/Pseudomelanistic/g, 'Pseudomelanistisch'], [/Hypomelanistic/g, 'Hypomelanistisch'], [/Amelanistic/g, 'Amelanistisch'],
+    [/Melanistic/g, 'Melanistisch'], [/Leucistic/g, 'Leuzistisch'], [/Erythristic/g, 'Erythristisch'], [/Xanthic/g, 'Xanthisch'],
+    [/Spotless/g, 'Ungefleckt'], [/Yellow/g, 'Gelb'], [/Blue/g, 'Blau'], [/White/g, 'Weiß'], [/Black/g, 'Schwarz'], [/Brown/g, 'Braun'],
+    [/Red/g, 'Rot'], [/Golden/g, 'Golden'], [/Copper/g, 'Kupfer'], [/Coffee/g, 'Kaffee'], [/Ivory/g, 'Elfenbein'], [/Olive/g, 'Oliv'],
+    [/King/g, 'König'], [/Darker/g, 'Dunkler'], [/Lighter/g, 'Heller'], [/Indian Ocean/g, 'Indischer Ozean'], [/Pacific Ocean/g, 'Pazifik'],
+];
+export function colourWord(sp, n, vis = '') {
+    const name = short((n && (colourName(sp, n) || (COLOUR_SWITCHES[zooKey(sp)] || {})[n])) || vis);
+    let t = name.replace(/[\s-]*(Morph|Morphe|Variation|Variante|Farbvariante)$/i, '').trim() || name;
+    if (isEnglish()) return morphLabel(t);
+    for (const [re, de] of WORD_DE) t = t.replace(re, de);
+    return t;
 }
 
 // chip colour from the variant's name (game text, German or English), else

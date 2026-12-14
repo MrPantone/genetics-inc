@@ -5,7 +5,7 @@
 import { GENES, geneValue, locusValue } from './genetics.js';
 import { speciesLabel, isCash, onMarketScreen, onStorageScreen } from './gameui.js';
 import { fertileShare, placeOf } from './bestmatch.js';
-import { colourBadgeData, chipColour, colourName, morphLabel, MORPH_ON, MORPH_OFF } from './colour.js';
+import { colourBadgeData, chipColour, colourWord, MORPH_ON, MORPH_OFF } from './colour.js';
 import { tx, txl } from './i18n.js';
 
 export const BADGE_CLASS = 'BL_marketBadge';
@@ -35,12 +35,14 @@ export function badgeFor(l) {
         // 06.12. (MrPantone): where the partner lives (habitat or storage)
         const pl = o.place ? placeOf(l.best.m) : '';
         const place = pl ? `, ${pl}` : '';
-        // 06.12. (MrPantone, badge variant 6): colours in a badge of their own
-        // (round chips: this animal x partner -> young), see colourBadge
+        // 14.12. (MrPantone, colour display variant B): colours at the animal's
+        // picture, the partner's chips right after its name, see paintColour
         const colour = o.colour ? colourBadgeData(l, l.best.m) : null;
         if (colour) colour.partnerName = l.best.m.name;
         if (!o.partner) return { text: txl`Zucht ${s}%${zoo}${old}`, tone, colour };
-        return { text: txl`Zucht ${s}% - ${l.best.m.name}${place}${zoo}${old}`, tone, colour };
+        const text = txl`Zucht ${s}% - ${l.best.m.name}${place}${zoo}${old}`;
+        const at = text.indexOf(' - ' + l.best.m.name);
+        return { text, tone, colour, split: at >= 0 ? at + 3 + l.best.m.name.length : -1 };
     }
     const vals = GENES.map(g => l.genes[g] ? geneValue(l.genes[g], g) : null).filter(v => v != null);
     if (!vals.length) return null;
@@ -52,9 +54,16 @@ export function badgeFor(l) {
 // 06.12. (MrPantone: the badge vanished on hover): hovering a row turns the
 // animal's name into an input field, whose text is not in textContent; take
 // the inputs' values too, so the row still matches its listing
-const rowText = row => (row.textContent || '').replace((row.querySelector('.' + BADGE_CLASS) || {}).textContent || '\u0000', '')
-    .replace((row.querySelector('.BL_colourBadge') || {}).textContent || '\u0000', '')
-    + [...row.querySelectorAll('input')].map(i => ' ' + (i.value || '')).join('');
+// 14.12.: without the text of all our nodes (badge, young badge, hover badge)
+const rowText = row => {
+    let t = row.textContent || '';
+    for (const n of row.childNodes || []) {
+        if (n.nodeType != 1 || !isOurClass(n)) continue;
+        const s = n.textContent || '';
+        if (s) t = t.replace(s, '');
+    }
+    return t + [...row.querySelectorAll('input')].map(i => ' ' + (i.value || '')).join('');
+};
 
 // hovered and selected rows show the long line. Inline styles only (no
 // style sheet, no :hover): the game's UI engine is picky with both.
@@ -63,152 +72,282 @@ const rowOf = n => {
     for (; n && n != document.body; n = n.parentElement) if (n.classList && n.classList.contains(ROW_SELECTOR.slice(1))) return n;
     return null;
 };
-function showLong(badge, on) {
-    const t = on && badge.dataset.long ? badge.dataset.long : (badge.dataset.short || '');
-    if (badge.textContent != t) badge.textContent = t;
-}
 function refreshRow(row) {
     const badge = row && row.querySelector('.' + BADGE_CLASS);
     if (!badge) return;
-    const sel = badge.dataset.sel == '1', on = row == hoverRow || sel;
-    showLong(badge, on);
-    // 06.12. (MrPantone): like the row's rim: pink while hovered, white when selected
-    colourBadge(row, badge, on, sel ? 'sel' : (on ? 'hover' : ''));
+    const on = row == hoverRow || badge.dataset.sel == '1';
+    paintBadge(badge, on);
+    paintColour(row, badge, on);
 }
 
-// 06.12. (MrPantone, badge variant 6): a second badge right of the breeding
-// badge with round colour chips: filled = shows the colour, ring = carries
-// it; this animal x partner -> young. Hovered or selected rows add the
-// legend words and the variants' names. Plain divs with inline styles.
-export const COLOUR_CLASS = 'BL_colourBadge';
+// 14.12. (MrPantone, colour display variant B): the colours sit at the animal's
+// picture: a ring around it (solid = shows the colour, dashes = carries it),
+// a small badge at its bottom right with every colour the young can show,
+// chips behind the partner's name in the breeding badge, and the long text
+// in a pink badge of its own right of the breeding badge while the row is
+// hovered or selected. Replaces the colour badge (variant 6, 06.12.).
+export const RING_CLASS = 'BL_colourRing';
+export const YOUNG_CLASS = 'BL_youngBadge';
+export const YOUNG_BACK_CLASS = 'BL_youngBack';
+export const HOVER_CLASS = 'BL_colourHover';
+export const PCHIPS_CLASS = 'BL_partnerChips';
+const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS];
+const isOurClass = n => !!(n && n.classList && OUR_CLASSES.some(c => n.classList.contains(c)));
 // 06.12. (MrPantone: the market page froze): our own nodes, for the pages'
-// MutationObservers: the breeding badge, the colour badge and everything in
-// it (chips, legend words). Before, colour badge changes counted as list
-// changes and set off the next decorate.
+// MutationObservers: badges, ring, young badge, hover badge and everything in
+// them (chips, the ring's SVG). Else our changes count as list changes and
+// set off the next decorate.
 export function isOurNode(n) {
-    for (let i = 0; n && i < 4; i++, n = n.parentElement) {
-        if (n.classList && (n.classList.contains(BADGE_CLASS) || n.classList.contains(COLOUR_CLASS))) return true;
-    }
+    for (let i = 0; n && i < 6; i++, n = n.parentElement) if (isOurClass(n)) return true;
     return false;
 }
-const CHIP = 15;
-// rim colours of the game's rows (read from screenshots): plain, hovered, selected
-const THEMES = {
-    // 06.12. (MrPantone): the background in the row outline's colour
-    '': { bg: '#CDBBA9', edge: '#B8A48F', ink: '#3B2E20', dim: '#5E4D3A' },
-    hover: { bg: '#E77C98', edge: '#E77C98', ink: '#FFFFFF', dim: '#FFE6EE' },
-    sel: { bg: '#FFFFFF', edge: '#E77C98', ink: '#5B4A35', dim: '#8A7660' },
-};
-let theme = THEMES[''];
-function chipEl(sp, n, filled, vis) {
-    const [bg, fg] = chipColour(sp, n, vis);
-    const light = /^#F/i.test(bg);
+const INK = '#1B1B1B', CREAM = '#FFFAF0';
+// a round div of size px in one colour (colours one property at a time: the
+// game's UI engine dropped them from cssText strings, 06.12.)
+function disc(size, bg) {
     const d = document.createElement('div');
-    d.style.cssText = `display:flex;align-items:center;justify-content:center;width:${CHIP}px;height:${CHIP}px;margin:0 1px;border-radius:${CHIP}px;`
-        + `font-size:10px;font-weight:bold;line-height:${CHIP}px;box-sizing:border-box;`;
-    // 06.12. (MrPantone: chips stayed uncoloured in the game): colours set one
-    // property at a time, as the breeding badge does (style.background works
-    // there); the game's UI engine dropped them from the cssText string
-    d.style.borderStyle = 'solid';
-    // 06.12. (MrPantone: white 'shows' and 'carries' looked alike): a light
-    // colour shows as white with a dark rim, carries as a faint pale ring
-    if (filled) {
-        d.style.backgroundColor = light ? '#FFFFFF' : bg;
-        d.style.color = fg;
-        d.style.borderWidth = light ? '2px' : '0px';
-        d.style.borderColor = light ? '#6B5A45' : bg;
+    d.style.cssText = `display:flex;align-items:center;justify-content:center;flex-shrink:0;width:${size}px;height:${size}px;border-radius:${size / 2}px;box-sizing:border-box;`;
+    d.style.backgroundColor = bg;
+    return d;
+}
+// the colours of one side for ring and chips: [[colour, shown]], shown colours
+// first, then carried ones, each by switch number
+function colourList(sp, x) {
+    if (!x || x.unknown && !x.vis) return [];
+    if (!x.shows.length && !x.carries.length) return x.vis ? [[chipColour(sp, 0, x.vis)[0], true]] : [];
+    const by = a => a.slice().sort((p, q) => p - q);
+    return by(x.shows).map(n => [chipColour(sp, n, x.vis)[0], true]).concat(by(x.carries).map(n => [chipColour(sp, n, '')[0], false]));
+}
+
+// ---- the ring: 24 fixed slots (2, 3 and 4 colours share them evenly), from
+// top left (-45 deg) clockwise; 3 px between colours and between dashes; each
+// piece 3.6 px of colour with a 0.9 px black rim all round, corners rounded
+const RING = { slots: 24, r: 28.5, w: 3.6, edge: 0.9, round: 1, gap: 3, start: -45, box: 66 };
+// the picture's centre in the row (px) and its scale (1 = the 4.44rem portrait
+// at 64.4 px, as in MrPantone's screenshot), null while it has no layout
+function picCentre(row) {
+    const p = row.querySelector('.MarketAnimalListItem_portrait');
+    if (!p) return null;
+    const pr = p.getBoundingClientRect(), rr = row.getBoundingClientRect();
+    if (!(pr.width > 0) || !(rr.height > 0)) return null;
+    return { x: pr.left - rr.left + pr.width / 2, y: pr.top - rr.top + pr.height / 2, k: pr.width / 64.4 };
+}
+const f2 = v => v.toFixed(2);
+function ringSvg(cols) {
+    const R = RING, C = R.box / 2;
+    const pt = (r, a) => `${f2(C + r * Math.sin(a * Math.PI / 180))} ${f2(C - r * Math.cos(a * Math.PI / 180))}`;
+    const deg = px => px / (Math.PI * R.r / 180);
+    let back = '', front = '';
+    if (cols.length == 1 && cols[0][1]) {
+        back = `<circle cx="${C}" cy="${C}" r="${R.r}" fill="none" stroke="${INK}" stroke-width="${R.w + 2 * R.edge}"/>`;
+        front = `<circle cx="${C}" cy="${C}" r="${R.r}" fill="none" stroke="${cols[0][0]}" stroke-width="${R.w}"/>`;
     }
     else {
-        d.style.backgroundColor = 'transparent';
-        d.style.color = light ? theme.dim : theme.ink;
-        d.style.borderWidth = '2px';
-        d.style.borderColor = light ? '#EEE7DC' : bg;
+        const u = 360 / R.slots, per = R.slots / cols.length, half = deg(R.gap) / 2, c = deg(R.round);
+        const r0 = R.r - R.w / 2 + R.round, r1 = R.r + R.w / 2 - R.round;
+        const piece = (a0, a1, col) => {
+            const b0 = a0 + c, b1 = a1 - c, L = b1 - b0 > 180 ? 1 : 0;
+            const d = `M${pt(r1, b0)}A${r1} ${r1} 0 ${L} 1 ${pt(r1, b1)}L${pt(r0, b1)}A${r0} ${r0} 0 ${L} 0 ${pt(r0, b0)}Z`;
+            back += `<path d="${d}" fill="${INK}" stroke="${INK}" stroke-width="${2 * (R.round + R.edge)}" stroke-linejoin="round"/>`;
+            front += `<path d="${d}" fill="${col}" stroke="${col}" stroke-width="${2 * R.round}" stroke-linejoin="round"/>`;
+        };
+        cols.forEach(([col, shown], i) => {
+            const first = i * per;
+            if (shown) piece(R.start + first * u + half, R.start + (first + per) * u - half, col);
+            else for (let j = 0; j < per; j++) piece(R.start + (first + j) * u + half, R.start + (first + j + 1) * u - half, col);
+        });
     }
-    // 06.12. (MrPantone: the 4 sat off centre): the line height must fit inside
-    // the rim (box-sizing border-box), or the digit is pushed down
-    d.style.lineHeight = `${CHIP - 2 * (parseFloat(d.style.borderWidth) || 0)}px`;
-    d.textContent = n ? String(n) : '?';
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${R.box} ${R.box}" width="100%" height="100%">${back}${front}</svg>`;
+}
+
+// ---- the young badge: grows out of its first chip (15 px, the badge's left
+// round end), "NN %" behind each chip. Two layers: the sand background behind
+// the ring, chips and numbers in front of it (the back layer holds the same
+// content, invisible, so both have the same width)
+const YOUNG_H = 15;
+function youngChip(col, ghost) {
+    const d = disc(YOUNG_H, ghost ? 'transparent' : CREAM);
+    const i = disc(11.8, ghost ? 'transparent' : col);
+    if (!ghost) {
+        i.style.borderStyle = 'solid';
+        i.style.borderWidth = '1.2px';
+        i.style.borderColor = '#2B2118';
+    }
+    d.appendChild(i);
     return d;
 }
-function wordEl(t, dim) {
+function youngLayer(cls, sp, young, ghost) {
     const d = document.createElement('div');
-    d.style.cssText = 'padding:0 3px;font-size:10px;font-weight:bold;white-space:nowrap;';
-    d.style.color = dim ? theme.dim : theme.ink;
-    d.textContent = t;
+    d.className = cls;
+    d.style.cssText = `position:absolute;display:flex;flex-direction:row;align-items:center;height:${YOUNG_H}px;border-radius:${YOUNG_H / 2}px;`
+        + 'padding:0 5px 0 0;box-sizing:border-box;pointer-events:none;white-space:nowrap;';
+    d.style.zIndex = ghost ? '5' : '7';
+    d.style.backgroundColor = ghost ? '#CDBBA9' : 'transparent';
+    young.forEach((y, i) => {
+        d.appendChild(youngChip(chipColour(sp, y.col, '')[0], ghost));
+        const t = document.createElement('div');
+        t.style.cssText = `padding:0 ${i < young.length - 1 ? 4 : 0}px 0 2px;font-size:10px;font-weight:bold;line-height:${YOUNG_H}px;white-space:nowrap;`;
+        t.style.color = ghost ? 'transparent' : '#2B2B2B';
+        t.textContent = `${y.pct} %`;
+        d.appendChild(t);
+    });
     return d;
 }
-function sideEls(sp, x, out, on) {
-    if (!x || x.unknown && !x.vis) { out.push(wordEl('?', true)); return; }
-    if (!x.shows.length && !x.carries.length) {
-        if (x.vis) out.push(chipEl(sp, 0, true, x.vis));
-        // 06.12. (MrPantone: "Tier -" read oddly): the legend says "ohne Farbe"
-        else if (!on) out.push(wordEl('–', true));
+
+// ---- chips behind the partner's name in the breeding badge (12.6 px):
+// shows = black ring with the colour; carries = the same with a light core
+function partnerChip(col, shown) {
+    const d = disc(12.6, INK), i = disc(10.8, col);
+    if (!shown) {
+        const k = disc(6.8, INK);
+        k.appendChild(disc(5.2, CREAM));
+        i.appendChild(k);
+    }
+    d.appendChild(i);
+    return d;
+}
+// the breeding badge: one text node, or (partner with colours) the text up
+// to the partner's name, its chips and the rest, side by side
+function paintBadge(badge, on) {
+    const t = on && badge.dataset.long ? badge.dataset.long : (badge.dataset.short || '');
+    const c = badge._colour, split = Number(badge.dataset.split || -1);
+    const chips = c && c.partner && split > 0 && !(on && badge.dataset.long) ? colourList(c.species, c.partner) : [];
+    if (!chips.length) {
+        if (badge._pk) { badge._pk = ''; badge.style.display = 'block'; badge.textContent = ''; }
+        if (badge.textContent != t || badge.childNodes.length > 1) badge.textContent = t;
         return;
     }
-    x.shows.forEach(n => out.push(chipEl(sp, n, true, x.vis)));
-    x.carries.forEach(n => out.push(chipEl(sp, n, false, '')));
+    const key = t + '|' + JSON.stringify(chips);
+    if (badge._pk == key && badge.childNodes.length == 3) return;
+    badge._pk = key;
+    badge.textContent = '';
+    badge.style.display = 'flex';
+    badge.style.flexDirection = 'row';
+    badge.style.alignItems = 'center';
+    const part = s => { const d = document.createElement('div'); d.style.whiteSpace = 'nowrap'; d.textContent = s; return d; };
+    const box = document.createElement('div');
+    box.className = PCHIPS_CLASS;
+    box.style.cssText = 'display:flex;flex-direction:row;align-items:center;padding:0 0 0 3px;';
+    chips.forEach(([col, shown]) => { const ch = partnerChip(col, shown); ch.style.marginRight = '1.4px'; box.appendChild(ch); });
+    badge.appendChild(part(t.slice(0, split)));
+    badge.appendChild(box);
+    badge.appendChild(part(t.slice(split)));
 }
-const sideWord = x => (!x || x.unknown && !x.vis ? '' : (x.shows.length || x.vis ? tx('zeigt') : (x.carries.length ? tx('trägt') : tx('ohne Farbe'))));
-function colourBadge(row, badge, on, look = '') {
-    theme = THEMES[look] || THEMES[''];
-    let cb = row.querySelector('.' + COLOUR_CLASS);
+
+// ---- the long text for the hover badge:
+// "Tier zeigt Blau × Banalandju trägt Blau → Junge: 50 % Blau, 13 % Gelb"
+function sideText(sp, x) {
+    if (!x || x.unknown && !x.vis) return '?';
+    const w = ns => ns.slice().sort((p, q) => p - q).map(n => colourWord(sp, n, x.vis)).join(', ');
+    const parts = [];
+    if (x.shows.length) parts.push(`${tx('zeigt')} ${w(x.shows)}`);
+    else if (x.vis) parts.push(`${tx('zeigt')} ${colourWord(sp, 0, x.vis)}`);
+    if (x.carries.length) parts.push(`${tx('trägt')} ${w(x.carries)}`);
+    return parts.join(` ${tx('und')} `) || tx('ohne Farbe');
+}
+function longText(c) {
+    const sp = c.species;
+    let t = txl`Tier ${sideText(sp, c.me)}`;
+    if (!c.partner) return t;
+    t += ` × ${c.partnerName || ''} ${sideText(sp, c.partner)}`;
+    if (c.young) t += ` → ${tx('Junge')}: ` + (c.young.length ? c.young.map(y => `${y.pct} % ${colourWord(sp, y.col)}`).join(', ') : tx('keine Farbe'));
+    return t;
+}
+
+function ourChild(row, cls) {
+    for (const n of row.childNodes || []) if (n.nodeType == 1 && n.classList && n.classList.contains(cls)) return n;
+    return null;
+}
+function dropColour(row) {
+    for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
+}
+// ring, young badge and hover badge of a row
+function paintColour(row, badge, on) {
     const c = badge._colour;
-    if (!c) { if (cb) cb.remove(); return; }
-    if (!cb) {
-        cb = document.createElement('div');
-        cb.className = COLOUR_CLASS;
-        cb.style.cssText = 'position:absolute;z-index:5;display:flex;flex-direction:row;align-items:center;height:19px;padding:0 3px;'
-            + 'border-radius:10px;box-sizing:border-box;pointer-events:none;white-space:nowrap;';
-        row.appendChild(cb);
+    if (!c) { dropColour(row); return; }
+    const pc = picCentre(row);
+    if (!pc) {
+        // no layout yet (new page): try again in a moment
+        if ((row._colTries = (row._colTries || 0) + 1) < 8) setTimeout(() => { if (badge.parentElement) refreshRow(row); }, 60);
     }
-    cb.style.background = theme.bg;
-    // 06.12. (MrPantone): no outline, only a thin line along the top in the
-    // colour of the row above's field, so the part above the row stands out
-    cb.style.borderStyle = 'solid';
-    cb.style.borderWidth = '0px';
-    cb.style.borderTopWidth = '1px';
-    cb.style.borderTopColor = '#FFF2DD';
-    const key = JSON.stringify(c) + (on ? '|L' : '|S') + '|' + look;
-    if (cb.dataset.k != key) {
-        cb.dataset.k = key;
-        while (cb.firstChild) cb.removeChild(cb.firstChild);
-        const sp = c.species, els = [];
-        if (on) els.push(wordEl(txl`Tier ${sideWord(c.me)}`.trim(), true));
-        sideEls(sp, c.me, els, on);
-        if (c.partner) {
-            els.push(wordEl('×'));
-            if (on) els.push(wordEl(`${c.partnerName || ''} ${sideWord(c.partner)}`.trim(), true));
-            sideEls(sp, c.partner, els, on);
-            els.push(wordEl('→'));
-            if (on) els.push(wordEl(tx('Junge'), true));
-            if (c.young) { els.push(chipEl(sp, c.young.col, true, '')); els.push(wordEl(`${c.young.pct} %`)); }
-            else els.push(wordEl(on ? tx('keine Farbe') : '–', true));
+    else {
+        row._colTries = 0;
+        const sp = c.species;
+        // the ring
+        const cols = colourList(sp, c.me);
+        let ring = ourChild(row, RING_CLASS);
+        if (!cols.length) { if (ring) ring.remove(); }
+        else {
+            const size = RING.box * pc.k;
+            if (!ring) {
+                ring = document.createElement('div');
+                ring.className = RING_CLASS;
+                ring.style.cssText = 'position:absolute;pointer-events:none;';
+                ring.style.zIndex = '6';
+                row.appendChild(ring);
+            }
+            ring.style.width = `${f2(size)}px`;
+            ring.style.height = `${f2(size)}px`;
+            ring.style.left = `${f2(pc.x - size / 2)}px`;
+            ring.style.top = `${f2(pc.y - size / 2)}px`;
+            const key = JSON.stringify(cols);
+            if (ring.dataset.k != key) { ring.dataset.k = key; ring.innerHTML = ringSvg(cols); }
         }
-        if (on) {
-            // the variants' names: "2 = Leuzistisch"
-            const ns = [...new Set([...c.me.shows, ...c.me.carries, ...(c.partner ? c.partner.shows.concat(c.partner.carries) : []), ...(c.young ? [c.young.col] : [])])].sort();
-            const named = ns.map(n => [n, morphLabel(String(colourName(sp, n)).split(':')[0].trim())]).filter(x => x[1]);
-            if (named.length) els.push(wordEl('| ' + named.map(x => `${x[0]} = ${x[1]}`).join(', '), true));
-            else if (c.me.vis && !c.me.shows.length) els.push(wordEl('| ' + morphLabel(String(c.me.vis).split(':')[0].trim()), true));
+        // the young badge: starts 14 px right of the picture's centre, its
+        // middle 26 px below it; none when the young get no colour
+        const young = c.young || [];
+        let back = ourChild(row, YOUNG_BACK_CLASS), front = ourChild(row, YOUNG_CLASS);
+        const ykey = JSON.stringify(young);
+        if (!young.length) { if (back) back.remove(); if (front) front.remove(); }
+        else {
+            if (!back || !front || front.dataset.k != ykey) {
+                if (back) back.remove();
+                if (front) front.remove();
+                back = youngLayer(YOUNG_BACK_CLASS, sp, young, true);
+                front = youngLayer(YOUNG_CLASS, sp, young, false);
+                front.dataset.k = ykey;
+                row.appendChild(back);
+                row.appendChild(front);
+            }
+            for (const n of [back, front]) {
+                n.style.left = `${f2(pc.x + 14 * pc.k)}px`;
+                n.style.top = `${f2(pc.y + 26 * pc.k - YOUNG_H / 2)}px`;
+            }
         }
-        els.forEach(e => cb.appendChild(e));
     }
-    cb.style.top = `${(parseFloat(badge.style.top) || 0) - 2}px`;
-    cb.style.fontSize = badge.style.fontSize;
-    placeColour(cb, badge, 0);
+    // the hover badge: right of the breeding badge, same height, font and
+    // rounding, PZ2 pink with white text; one text node
+    let hv = ourChild(row, HOVER_CLASS);
+    if (!on || badge.style.display == 'none') { if (hv) hv.style.display = 'none'; return; }
+    if (!hv) {
+        hv = document.createElement('div');
+        hv.className = HOVER_CLASS;
+        hv.style.cssText = 'position:absolute;z-index:5;padding:0 7px;border-radius:8px;box-sizing:border-box;'
+            + 'font-weight:bold;pointer-events:none;white-space:nowrap;';
+        hv.style.backgroundColor = '#E77B98';
+        hv.style.color = '#FFFFFF';
+        row.appendChild(hv);
+    }
+    const t = longText(c);
+    if (hv.textContent != t) hv.textContent = t;
+    hv.style.display = 'block';
+    hv.style.top = badge.style.top;
+    hv.style.fontSize = badge.style.fontSize;
+    placeHover(hv, badge, 0);
 }
 // 06.12. (MrPantone: on a new page the colour badge first lay over the
 // breeding badge): right after a text change the breeding badge has no width
 // yet; stay invisible until it has, then sit right of it (and again a moment
 // later, when the game's layout has settled)
-function placeColour(cb, badge, n) {
-    const w = badge.offsetWidth || 0;
+function placeHover(hv, badge, n) {
+    const w = badge.offsetWidth || 0, h = badge.offsetHeight || 0;
     if (w > 0) {
-        cb.style.left = `${(badge.offsetLeft || 86) + w + 4}px`;
-        cb.style.opacity = '1';
+        hv.style.left = `${(badge.offsetLeft || 86) + w + 4}px`;
+        if (h > 0) { hv.style.height = `${h}px`; hv.style.lineHeight = `${h}px`; }
+        hv.style.opacity = '1';
     }
-    else cb.style.opacity = '0';
-    if (n < 6 && (w <= 0 || n < 2)) setTimeout(() => { if (cb.parentElement) placeColour(cb, badge, n + 1); }, w <= 0 ? 40 : 120);
+    else hv.style.opacity = '0';
+    if (n < 6 && (w <= 0 || n < 2)) setTimeout(() => { if (hv.parentElement && hv.style.display != 'none') placeHover(hv, badge, n + 1); }, w <= 0 ? 40 : 120);
 }
 let listening = false;
 function ensureStyle() {
@@ -229,6 +368,7 @@ function ensureStyle() {
     document.addEventListener('click', () => { setTimeout(markSelected, 60); setTimeout(markSelected, 300); }, true);
 }
 
+// 14.12.: Coherent rejects ':checked' in selectors (threw 'Invalid CSS selector')
 export function markSelected() {
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
         const badge = row.querySelector('.' + BADGE_CLASS);
@@ -240,15 +380,18 @@ export function markSelected() {
 }
 
 // the badge's text, short (without the morph explanations) and long (with
-// them), kept on the badge; showLong puts one of them in as plain text.
+// them), kept on the badge; paintBadge puts one of them in as plain text.
 // 06.12.: hidden spans or block lines inside the badge broke the game's UI
-// (empty badge, wrapped lines), so the badge holds one text node only.
-function fill(badge, text) {
+// (empty badge, wrapped lines), so the badge holds one text node only (or,
+// 14.12., three nowrap parts side by side: text, partner chips, text).
+function fill(badge, text, split = -1) {
     const t = String(text);
     badge.dataset.short = t.replace(new RegExp(MORPH_ON + '[^' + MORPH_OFF + ']*' + MORPH_OFF, 'g'), '');
     const long = t.split(MORPH_ON).join('').split(MORPH_OFF).join('');
     badge.dataset.long = long != badge.dataset.short ? long : '';
-    showLong(badge, false);
+    badge.dataset.split = String(split);
+    badge._pk = '#';
+    paintBadge(badge, false);
 }
 
 // 06.12. (MrPantone: the first row's badge was cut off): the list clips at its
@@ -299,7 +442,7 @@ export function listingOfRow(row, byName, taken = null) {
                 (String(n.nodeValue || '').match(/\d+(?=\s*%)/g) || []).forEach(d => pcts.push(Number(d)));
             }
             else if (n.nodeType == 1 && n.tagName == 'INPUT') (String(n.value || '').match(/\d+/g) || []).forEach(d => nums.push(Number(d)));
-            else if (n.nodeType == 1 && !(n.classList && (n.classList.contains(BADGE_CLASS) || n.classList.contains(COLOUR_CLASS)))) walk(n);
+            else if (n.nodeType == 1 && !isOurClass(n)) walk(n);
         }
     };
     walk(row);
@@ -364,13 +507,12 @@ export function decorate(listings, pick = badgeFor) {
         try { l = listingOfRow(row, byName, taken); } catch (e) { l = null; }
         let badge = row.querySelector('.' + BADGE_CLASS);
         const off = l && badgeOpts[l.source] === false;
-        const dropColour = () => { const cb = row.querySelector('.' + COLOUR_CLASS); if (cb) cb.remove(); };
         if (!l || off) {
             if (badge) badge.remove();
-            dropColour();
+            dropColour(row);
             return;
         }
-        // 14.12. (Patrick: no badges at all): one row's error no longer
+        // 14.12. (MrPantone: no badges at all): one row's error no longer
         // stops the others; logged once per message
         let b = null;
         try { b = pick(l); }
@@ -378,7 +520,7 @@ export function decorate(listings, pick = badgeFor) {
         if (!b) return;
         if (b.hide) {
             if (badge) badge.remove();
-            dropColour();
+            dropColour(row);
             return;
         }
         // The game positions its rows itself (virtualised list): never change
@@ -399,9 +541,11 @@ export function decorate(listings, pick = badgeFor) {
         const top = badgeTop(row, badge);
         let moved = false;
         if (badge.style.top != top) { badge.style.top = top; moved = true; }
-        if (badge.dataset.t != b.text) { badge.dataset.t = b.text; fill(badge, b.text); }
-        else if (moved) { badge.textContent = ''; showLong(badge, false); }
-        if (moved) { const cb = row.querySelector('.' + COLOUR_CLASS); if (cb) cb.dataset.k = ''; }
+        badge._colour = b.colour || null;
+        const tk = b.text + '|' + (b.split == null ? -1 : b.split);
+        if (badge.dataset.t != tk) { badge.dataset.t = tk; fill(badge, b.text, b.split == null ? -1 : b.split); }
+        else if (moved) { badge.textContent = ''; badge._pk = '#'; paintBadge(badge, false); }
+        if (moved) { const ring = ourChild(row, RING_CLASS); if (ring) ring.dataset.k = ''; }
         // 06.12. (MrPantone: the top row's badge still came up empty): the game's
         // UI engine sometimes skips painting the text of a badge right at the
         // list's top edge; write it again a moment later, once per text
@@ -413,7 +557,6 @@ export function decorate(listings, pick = badgeFor) {
         const fs = `${badgeOpts.size || 11}px`;
         if (badge.style.fontSize != fs) badge.style.fontSize = fs;
         badge.style.background = b.tone;
-        badge._colour = b.colour || null;
         try { refreshRow(row); } catch (e) { badgeError(e, l); }
     });
     try { markSelected(); } catch (e) { badgeError(e, null); }
