@@ -86,12 +86,19 @@ class _MBI(ctypes.Structure):
                 ("Protect", ctypes.c_ulong), ("Type", ctypes.c_ulong), ("__b", ctypes.c_ulong)]
 
 
+# 14.12. (chain learning broke: "expected LP__MBI instance instead of pointer
+# to _MBI"): chainlearn.py and pz2_table.py each set argtypes on the one
+# shared kernel32.VirtualQueryEx object with their own _MBI class; with the
+# chain learning in a background thread the other module's setting won. Each
+# module now has a function pointer of its own.
+_VQ = ctypes.WINFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p, ctypes.c_ulonglong, ctypes.POINTER(_MBI), ctypes.c_size_t)(
+    ("VirtualQueryEx", ctypes.windll.kernel32))
+
+
 def scan_regions(handle, mbase: int, msize: int) -> list[tuple[int, int]]:
     """Committed writable memory: the heap (private) and the exe's own data
     sections (image), where the static roots live."""
-    vq = ctypes.windll.kernel32.VirtualQueryEx
-    vq.argtypes = [ctypes.c_void_p, ctypes.c_ulonglong, ctypes.POINTER(_MBI), ctypes.c_size_t]
-    vq.restype = ctypes.c_size_t
+    vq = _VQ
     out, addr, mbi = [], 0x10000, _MBI()
     while addr < 0x7FFF_FFFF_FFFF:
         if not vq(handle, addr, ctypes.byref(mbi), ctypes.sizeof(mbi)):

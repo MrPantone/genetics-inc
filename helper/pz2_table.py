@@ -137,12 +137,19 @@ class _MBI(ctypes.Structure):
                 ("__align2", ctypes.c_ulong)]
 
 
+# 14.12. (chain learning broke: "expected LP__MBI instance instead of pointer
+# to _MBI"): chainlearn.py and pz2_table.py each set argtypes on the one
+# shared kernel32.VirtualQueryEx object with their own _MBI class; with the
+# chain learning in a background thread the other module's setting won. Each
+# module now has a function pointer of its own.
+_VQ = ctypes.WINFUNCTYPE(ctypes.c_size_t, ctypes.c_void_p, ctypes.c_ulonglong, ctypes.POINTER(_MBI), ctypes.c_size_t)(
+    ("VirtualQueryEx", ctypes.windll.kernel32))
+
+
 def writable_regions(process_handle, lo: int = 0x10000, hi: int = 0x7FFF_FFFF_FFFF) -> list[tuple[int, int]]:
     """Committed private read/write regions (where the game heap lives);
     lo/hi limit the walk to part of the address space (06.12., fast peeks)."""
-    vq = ctypes.windll.kernel32.VirtualQueryEx
-    vq.argtypes = [ctypes.c_void_p, ctypes.c_ulonglong, ctypes.POINTER(_MBI), ctypes.c_size_t]
-    vq.restype = ctypes.c_size_t
+    vq = _VQ
     out, addr, mbi = [], max(0x10000, lo), _MBI()
     while addr < hi:
         if not vq(process_handle, addr, ctypes.byref(mbi), ctypes.sizeof(mbi)):
