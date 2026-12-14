@@ -170,12 +170,27 @@ function picCentre(row, p, ref) {
     return { x, y, k: d / PIC_D };
 }
 // our nodes right after the picture, in this order (only moved when out of place)
+// 14.12. (MrPantone: rings only on expired market offers): live offers re-render
+// every second (auction timer) and the game's UI library then moves its own
+// nodes, so our ring ended up before the picture in DOM order and was painted
+// under it. Now the order inside the item no longer matters: explicit
+// z-indexes (young background 1, ring 2, young chips 3) and the game's
+// "new" tag and favourite heart lifted to 4, so they stay on top. Our nodes
+// are only put into the item when they are not in it yet.
+// The item's "> div + div" rule gives every later div a left margin
+// (0.556rem): ours get margin 0, else the ring sat right of the picture.
+const Z = { back: '1', ring: '2', front: '3', game: '4' };
 function afterPicture(p, nodes) {
     let ref = p;
     for (const n of nodes) {
         if (!n) continue;
-        if (ref.nextSibling !== n) p.parentNode.insertBefore(n, ref.nextSibling);
+        if (n.parentNode !== p.parentNode) p.parentNode.insertBefore(n, ref.nextSibling);
+        if (n.style.margin != '0px') n.style.margin = '0px';
         ref = n;
+    }
+    for (const sel of ['.MarketAnimalListItem_favouriteSticker', '.MarketAnimalListItem_newTag']) {
+        const g = p.parentNode.querySelector(sel);
+        if (g && g.style.zIndex != Z.game) g.style.zIndex = Z.game;
     }
 }
 const rimOf = col => (lumOf(col) > 0.62 ? '#8A8580' : INK);
@@ -322,6 +337,7 @@ function paintColour(row, badge, on) {
         ring = document.createElement('div');
         ring.className = RING_CLASS;
         ring.style.cssText = 'position:absolute;pointer-events:none;opacity:0;';
+        ring.style.zIndex = Z.ring;
     }
     if (ring) {
         const key = JSON.stringify(cols);
@@ -340,6 +356,8 @@ function paintColour(row, badge, on) {
             front.dataset.k = ykey;
             back.style.opacity = '0';
             front.style.opacity = '0';
+            back.style.zIndex = Z.back;
+            front.style.zIndex = Z.front;
         }
     }
     // young background, ring, young chips: behind the game's badges
