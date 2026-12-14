@@ -54,7 +54,7 @@ import chainlearn as CL
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.9.0"
+VERSION = "1.10.3"
 # 1.9.0 (09.12., a small game patch after 06.12. broke both fixed chains
 # below and nobody wants to run scan scripts after every patch): the helper
 # keeps its shortcuts up to date itself (chainlearn.py). After the slow
@@ -97,7 +97,7 @@ TABLE_CHAIN = (0x3D09CC0, (0xC86, 0x40, 0x50, 0x0))
 # (save_hints had no caller), so after every helper restart the mailbox took a
 # full search (38 s); it is now saved every 10 min, when the mailbox is found
 # and when the game closes.
-CHAIN_WAIT = 600
+CHAIN_WAIT = 180
 # 06.12. 13:20 (MrPantone: Genetics Inc. compares park animals with market animals,
 # their colours should show too): every park animal's colour gene also goes
 # out as an "S|<48 visible letters>|<12 colour letters>" line, the form the
@@ -114,7 +114,7 @@ CHAIN_WAIT = 600
 try:
     from flavour_build import NAME as FLAVOUR
 except ImportError:
-    FLAVOUR = "GeneticsInc"   # this repo: Genetics Inc. by default
+    FLAVOUR = "BreedLab"
 if "--flavour" in sys.argv:
     FLAVOUR = sys.argv[sys.argv.index("--flavour") + 1]
 GENETICSINC = FLAVOUR == "GeneticsInc"
@@ -195,6 +195,17 @@ MARKET_LIVE = 120
 # within +-BEACON_NEAR of the last beacon (a short VirtualQueryEx walk).
 BEACON_NEAR = 16 * 1024 * 1024
 STALE_BEACON = 30          # s without a newer beacon seq -> look for a newer copy
+# 1.10.3 (MrPantone 14.12. 17:40: rings took minutes; helper.log: seq 56 with 12
+# pool animals read from 17:32:53 to 17:35:42 while the page was at seq 62):
+# the copy counted as old only after 30 s without a newer seq and the full
+# search for a newer one ran at most every 2 min. Genetics Inc. rebuilds its
+# beacon at least every 5 s (park beat) and on every market page. Now: old
+# after STALE_BEACON s, searched at most every STALE_AGAIN s; and at once
+# (STALE_LIST s) when the market's offer list (pointer chain) shows offers the
+# beacon's pool does not hold: that page's beacon must be newer.
+STALE_BEACON = 12
+STALE_AGAIN = 30
+STALE_LIST = 3
 # 18.11. 16:00 (Bilanz 15:43-16:52, market only 70-135 of 211-291 known):
 # (1) one storage animal that is not in memory got a ~100 s full search every
 # 2 min (12x, its storage stamp moved on every storage read), which kept the
@@ -329,6 +340,30 @@ def letters(raw: bytes) -> str:
     return "".join("ABCD"[x] if x < 4 else "?" for x in raw)
 
 
+# 1.10.0 (10.12., MrPantone: parents of market offers): every offer of the list
+# carries its animal's GUID (entry +0x08: string object, length at +0, text at
+# +0x14). The mod asks the game's family tree for it (franchise:
+# RequestFamilyTreeData, as the info panel does). Sent as
+# "U|<48 visible letters>|<guid>" lines next to the S lines.
+OFFER_GUID = 0x08
+U_MAX = 250
+
+
+def guid_at(read, ptr: int) -> str:
+    t = read(ptr, 0x40) if ptr > 0x10000 else None
+    if not t or len(t) < 0x38:
+        return ""
+    n = struct.unpack_from("<Q", t, 0)[0]
+    if n != 36:
+        return ""
+    try:
+        g = t[0x14:0x14 + 36].decode("ascii")
+    except UnicodeDecodeError:
+        return ""
+    ok = len(g) == 36 and all(c in "0123456789abcdef-" for c in g) and g[8] == g[13] == g[18] == g[23] == "-"
+    return g if ok else ""
+
+
 def _stamp(p) -> int:
     try:
         return int(p.get("seen", "") or 0)
@@ -366,6 +401,7 @@ class Helper:
         self.offer_hits: list = []    # (time, genome address, key) of market offers found lately
         self.offer_ok_at = 0.0        # when a chain last delivered the market's offer list
         self.pool: dict[str, str] = {}  # 48 visible gene letters -> hidden gene (never changes)
+        self.guids: dict[str, str] = {}  # 48 visible gene letters -> offer GUID (1.10.0)
         self.pool_scan = 0.0
         self.pool_cost = 0.0
         self.pool_fail = {}
@@ -581,8 +617,16 @@ class Helper:
         now = time.time()
         if b and b[1]["seq"] > self.beacon_seq:
             self.beacon_moved_at = now
-        stale = b and now - getattr(self, "beacon_moved_at", now) > STALE_BEACON \
-            and now - getattr(self, "stale_search_at", 0) > 4 * STALE_BEACON
+        quiet = now - getattr(self, "beacon_moved_at", now)
+        stale = b and quiet > STALE_BEACON and now - getattr(self, "stale_search_at", 0) > STALE_AGAIN
+        if b and not stale and quiet > STALE_LIST and self.list_keys:
+            held = {"".join(p.get(g, "") for g in B.GENE_KEYS) for p in b[1].get("pool", [])}
+            gap = frozenset(self.list_keys - held)
+            # once per new set of missing offers (an offer the page never puts
+            # into its pool must not start a full search every few seconds)
+            if gap and gap != getattr(self, "stale_gap", None) and now - getattr(self, "stale_search_at", 0) > STALE_LIST * 3:
+                self.stale_gap = gap
+                stale = True
         if stale:
             self.stale_search_at = now
             t0 = time.time()
@@ -806,6 +850,13 @@ class Helper:
                 # gene's locus pairs stay the same)
                 sw = lambda x: "".join(x[i + 6:i + 12] + x[i:i + 6] for i in range(0, len(x), 12))
                 out.setdefault(sw(k), sw(h))
+                g = guid_at(read, struct.unpack_from("<Q", buf, j * OFFER_STRIDE + OFFER_GUID)[0])
+                if g:
+                    for kk in (k, sw(k)):
+                        self.guids.pop(kk, None)
+                        self.guids[kk] = g
+                    while len(self.guids) > 4 * U_MAX:
+                        self.guids.pop(next(iter(self.guids)))
             if bad >= 4:
                 break
         return out
@@ -925,6 +976,17 @@ class Helper:
         if len({k for _, _, k in fresh}) >= OFFER_LEARN_HITS:
             self._learn("offer", read, handle, fresh)
 
+    def _guid_lines(self, keys) -> list[str]:
+        """U lines for these offer keys (newest GUIDs first, at most U_MAX)."""
+        out = []
+        for k in reversed(list(self.guids)):
+            if k in keys:
+                out.append(f"U|{k}|{self.guids[k]}")
+                if len(out) >= U_MAX:
+                    break
+        self.guid_sent = getattr(self, "guid_sent", set()) | {l[2:50] for l in out}
+        return out
+
     def _take_list(self, read) -> list[str]:
         """Stores the offer list's colour genes; returns the keys that were new."""
         t0 = time.time()
@@ -960,14 +1022,19 @@ class Helper:
             if self.chain_ok != self.exe_stamp:
                 self._learn("table", read, handle, None)   # 1.9.0: find a chain for this build
         elif self.exe_stamp and self.chain_ok == self.exe_stamp:
-            # the chain works on this build: no park loaded yet (main menu) -> wait
-            now = time.time()
-            if not self.chain_miss:
-                self.chain_miss = now
-            if now - self.chain_miss < CHAIN_WAIT:
-                raise NotReady("no park loaded yet (Zeigerkette wartet)")
-            self.chain_miss = now          # once every CHAIN_WAIT: full search, the chain may be broken
-            animals = []
+            # 14.12. (MrPantone: helper finds nothing): a learned chain that stops
+            # hitting kept the helper "waiting" with the park open, one round per
+            # CHAIN_WAIT. The table address from the last search is tried first.
+            animals = T.read_table(read, self.table) if self.table else []
+            if len(animals) < 10:
+                # the chain works on this build: no park loaded yet (main menu) -> wait
+                now = time.time()
+                if not self.chain_miss:
+                    self.chain_miss = now
+                if now - self.chain_miss < CHAIN_WAIT:
+                    raise NotReady("no park loaded yet (Zeigerkette wartet)")
+                self.chain_miss = now          # once every CHAIN_WAIT: full search, the chain may be broken
+                animals = []
         else:
             animals = T.read_table(read, self.table) if self.table else []
         if not GENETICSINC and len(animals) < 10:
@@ -976,6 +1043,11 @@ class Helper:
                 raise NotReady("animal table not found (park loaded?)")
             self.table, animals = found
             say(f"animal table at {self.table:#x}: {len(animals)} animals")
+            if self.exe_stamp and self.chain_ok == self.exe_stamp:
+                # the content search found it, the learned chain did not: learn again
+                say("Zeigerkette Tiertabelle trifft nicht mehr: wird neu gelernt")
+                self.chain_ok = 0
+                self.save_hints()
             if self.chain_ok != self.exe_stamp:
                 self._learn("table", read, handle, self.table)   # 1.9.0: find a chain for this build
         lo = T.OFF_GENES + T.GENE_SLOTS["Hidden"]
@@ -1115,6 +1187,7 @@ class Helper:
                 sent.add(k)
         self.sent_keys = sent
         lines += [f"S|{k}|{h}" for k, h in park_s.items() if k not in sent]
+        lines += self._guid_lines(self.list_keys | {k for k, p in keyed if p.get("src") == "market"})
         self.last_lines, self.full_at = list(lines), time.time()
         text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
         cov = {}
@@ -1246,6 +1319,7 @@ class Helper:
             with self.lock:
                 add = [k for k in self.list_keys if k not in self.sent_keys and k in self.pool]
                 self.last_lines += [f"S|{k}|{self.pool[k]}" for k in add]
+                self.last_lines += self._guid_lines(set(self.list_keys) - self.guid_sent)
             self.sent_keys |= set(add)
             lines = self.last_lines
             text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
@@ -1330,6 +1404,8 @@ def run() -> None:
             try:
                 t0 = time.time()
                 helper.tick(pm, read)
+                if waiting:
+                    say(f"bereit nach {time.time() - waited_at:.0f} s Warten ({waiting})")
                 waiting = ""
                 # fixed period, not work + 15 s; meanwhile peek for freshly read pages
                 nap = lambda: time.sleep(PEEK_FAST if time.time() - helper.list_changed < MARKET_LIVE else PEEK)
@@ -1338,7 +1414,7 @@ def run() -> None:
                     nap()
             except NotReady as exc:
                 if str(exc) != waiting:
-                    waiting = str(exc)
+                    waiting, waited_at = str(exc), time.time()
                     say(f"waiting: {exc}")
                     status(phase=f"waiting: {exc}")
                 time.sleep(NOT_READY)
