@@ -98,7 +98,7 @@ export function morphName(l) {
 export const MORPH_ON = '\u0001', MORPH_OFF = '\u0002';
 
 // a market / storage row whose game morph field says plain colours
-const noVisibleMorph = l => l && typeof l.morph == 'string' && (l.source == 'market' || l.source == 'storage') && !morphName(l);
+const noVisibleMorph = l => l && typeof l.morph == 'string' && (l.source == 'market' || l.source == 'storage') && !visibleMorph(l);
 
 // 06.12. (MrPantone: only real colour variants): which gene positions give a
 // visible variant, learned per species from market / storage rows where the
@@ -124,10 +124,111 @@ function nameMap() {
     }
     return realNames;
 }
+// 14.12. (MrPantone: "?" instead of the switch number): the game's morph field
+// is not always a colour variant. Nyala rows name their plain coat there
+// ("Tan coat with white stripes"; read genes: no AA), beaver rows name the
+// variant by its coat ("Black-brown thick fur": AA at 1, "Darker
+// Variation"), springbok rows say "Black springbok" for the Zoopedia's
+// "Black Morph". So it is learned per species and text from the offers whose
+// genes the helper read: AA somewhere = variant (and at which position),
+// no AA = plain coat. Kept in localStorage.
+// { species: { text: { aa, plain, pos: { n: count } } } }
+const TEXT_KEY = 'BreedLab.colourTexts';
+let texts = null, textsDirty = false;
+const seenText = new Set();
+const geneKeyOf = l => GENES.map(g => ((l.genes || {})[g] || []).map(p => p.join('')).join('')).join('');
+function textMap() {
+    if (!texts) {
+        try { texts = JSON.parse(window.localStorage.getItem(TEXT_KEY) || '{}') || {}; } catch (e) { texts = {}; }
+    }
+    return texts;
+}
+function saveTexts() {
+    if (textsDirty) return;
+    textsDirty = true;
+    setTimeout(() => {
+        textsDirty = false;
+        try { window.localStorage.setItem(TEXT_KEY, JSON.stringify(textMap())); } catch (e) { /* memory only */ }
+    }, 2000);
+}
+const textOf = t => short(t).toLowerCase();
+// one offer with read genes and a morph text: count it once per load
+function noteText(l, c0, key) {
+    if (!c0 || !(l.source == 'market' || l.source == 'storage')) return;
+    const vis = morphName(l);
+    if (!vis) return;
+    const t = textOf(vis), k = spKey(l.species);
+    if (!t || seenText.has(key + '|' + t)) return;
+    seenText.add(key + '|' + t);
+    const all = textMap();
+    const was = textVerdict(k, t);
+    const e = ((all[k] = all[k] || {})[t] = all[k][t] || { aa: 0, plain: 0, pos: {} });
+    if (c0.shows.length) {
+        e.aa++;
+        const n = Math.min(...c0.shows);
+        e.pos[n] = (e.pos[n] || 0) + 1;
+    }
+    else e.plain++;
+    saveTexts();
+    // a text found to be plain coat: what was learned from it goes
+    if (was !== false && textVerdict(k, t) === false) dropName(k, t);
+}
+// true = colour variant, false = plain coat, null = no read genes yet
+function textVerdict(k, t) {
+    const e = (textMap()[k] || {})[t];
+    if (!e || !(e.aa + e.plain)) return null;
+    return e.aa > e.plain;
+}
+// the position most offers with this text show (0 = unknown)
+function textPosition(k, t) {
+    const e = (textMap()[k] || {})[t];
+    if (!e || !(e.aa > e.plain)) return 0;
+    let best = 0, bn = 0;
+    for (const n of Object.keys(e.pos || {})) if (e.pos[n] > bn) { bn = e.pos[n]; best = Number(n); }
+    return best;
+}
+// names and positions learned from a plain coat text (before 14.12.)
+let tidiedCount = 0;
+function dropName(k, t) {
+    const nm = nameMap(), loci = realMap();
+    let hit = false;
+    for (const n of Object.keys(nm[k] || {})) {
+        if (textOf(nm[k][n]) != t) continue;
+        delete nm[k][n];
+        if (loci[k]) loci[k] = loci[k].filter(x => String(x) != String(n));
+        tidiedCount++;
+        hit = true;
+    }
+    if (!hit) return;
+    if (nm[k] && !Object.keys(nm[k]).length) delete nm[k];
+    if (loci[k] && !loci[k].length) delete loci[k];
+    try {
+        window.localStorage.setItem(NAME_KEY, JSON.stringify(nm));
+        window.localStorage.setItem(REAL_KEY, JSON.stringify(loci));
+    }
+    catch (e) { /* memory only */ }
+}
+let tidied = false;
+function tidyLearned() {
+    if (tidied) return;
+    tidied = true;
+    const all = textMap();
+    for (const k of Object.keys(all)) for (const t of Object.keys(all[k])) if (textVerdict(k, t) === false) dropName(k, t);
+}
+// the colour variant the game shows for a row, '' for plain colours (a text
+// the read genes showed to be plain coat). Unknown texts count as shown, as
+// before. Rows outside the market / storage (park) as they come.
+export function visibleMorph(l) {
+    const vis = morphName(l);
+    if (!vis || !(l.source == 'market' || l.source == 'storage')) return vis;
+    return textVerdict(spKey(l.species), textOf(vis)) === false ? '' : vis;
+}
 function learnLoci(l, c) {
-    if (!c || !c.shows.length || !morphName(l) || !(l.source == 'market' || l.source == 'storage')) return;
+    tidyLearned();
+    if (c) noteText(l, c, geneKeyOf(l));
+    if (!c || !c.shows.length || !visibleMorph(l) || !(l.source == 'market' || l.source == 'storage')) return;
     const n = Math.min(...c.shows), m = realMap(), k = spKey(l.species);
-    const nm = nameMap(), vis = morphName(l);
+    const nm = nameMap(), vis = visibleMorph(l);
     if (!nm[k]) nm[k] = {};
     if (nm[k][n] != vis) {
         nm[k][n] = vis;
@@ -211,6 +312,9 @@ function realPositions(sp) {
 function positionOfName(sp, vis) {
     const v = short(vis);
     if (!v) return 0;
+    // 14.12.: what the read genes of offers with this text showed
+    const tp = textPosition(spKey(sp), textOf(vis));
+    if (tp) return tp;
     const low = t => String(t || '').trim().toLowerCase();
     for (const src of [nameMap()[spKey(sp)] || {}, zooMap()[zooKey(sp)] || {}]) {
         const n = Object.keys(src).find(i => src[i] && (short(src[i]) == v || low(src[i]) == low(vis) || low(src[i]) == low(v)));
@@ -229,7 +333,7 @@ export function colourTag(l) {
     const c0 = colourOfListing(l);
     learnLoci(l, c0);
     const c = onlyReal(c0, l.species);
-    const vis = morphName(l);
+    const vis = visibleMorph(l);
     // 06.12. (MrPantone's cheetahs): AA at a position the species has no colour
     // variant for shows nothing; the game's own morph field (market and
     // storage rows have it, '' when plain) is the proof of a visible colour
@@ -294,7 +398,7 @@ function sideOf(x) {
     const c0 = colourOfListing(x);
     learnLoci(x, c0);
     let c = onlyReal(c0, x.species);
-    const vis = morphName(x);
+    const vis = visibleMorph(x);
     if (c && noVisibleMorph(x)) c = { shows: [], carries: c.carries };
     if (!c) {
         // helper has not found it yet: the game's shown variant only
