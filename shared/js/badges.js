@@ -54,13 +54,15 @@ export function badgeFor(l) {
 // 06.12. (MrPantone: the badge vanished on hover): hovering a row turns the
 // animal's name into an input field, whose text is not in textContent; take
 // the inputs' values too, so the row still matches its listing
-// 14.12.: without the text of all our nodes (badge, young badge, hover badge)
+// 14.12.: without the text of all our nodes (badge, young badge, hover badge;
+// the young badge sits inside the game's list item, next to the picture)
 const rowText = row => {
     let t = row.textContent || '';
-    for (const n of row.childNodes || []) {
-        if (n.nodeType != 1 || !isOurClass(n)) continue;
-        const s = n.textContent || '';
-        if (s) t = t.replace(s, '');
+    for (const cls of [BADGE_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS]) {
+        for (const n of row.querySelectorAll('.' + cls)) {
+            const s = n.textContent || '';
+            if (s) t = t.replace(s, '');
+        }
     }
     return t + [...row.querySelectorAll('input')].map(i => ' ' + (i.value || '')).join('');
 };
@@ -123,16 +125,60 @@ function colourList(sp, x) {
 // 30 for 5 colours, 14.12.), from
 // top left (-45 deg) clockwise; 3 px between colours and between dashes; each
 // piece 3.6 px of colour with a 0.9 px black rim all round, corners rounded
+// (14.12., MrPantone's screenshot: light colours with a black rim read as two
+// black circles at 1:1, so they get a mid grey rim)
 const RING = { slots: 24, r: 28.5, w: 3.6, edge: 0.9, round: 1, gap: 3, start: -45, box: 66 };
-// the picture's centre in the row (px) and its scale (1 = the 4.44rem portrait
-// at 64.4 px, as in MrPantone's screenshot), null while it has no layout
+// 14.12. (MrPantone: the ring covered the game's favourite heart): ring and
+// young badge live inside the game's list item (ListItem_fill), right after
+// the picture (AnimalPortrait, .MarketAnimalListItem_portrait) and before the
+// game's "new" tag and favourite sticker, without a z-index: painted in DOM
+// order, so above the picture's frame and below the game's badges on it.
+// 14.12. (MrPantone's 2nd screenshot: ring a few px left/up of the picture):
+// the round picture is not the portrait box (AnimalPortrait_root, medium =
+// 4.44rem square) but its sticker (AnimalPortrait_stickerContainer, medium:
+// top/left 0.944rem, 3.5rem round, so its centre sits 0.47rem right of and
+// below the box centre). Centre and size come from that element as laid
+// out, in the coordinates of the portrait's offset parent (which our nodes
+// share); scale 1 = a 56 px picture (MrPantone's mock-up, ring r = 28.5).
+// null while it has no layout.
+const PIC_D = 56;
 function picCentre(row) {
     const p = row.querySelector('.MarketAnimalListItem_portrait');
-    if (!p) return null;
-    const pr = p.getBoundingClientRect(), rr = row.getBoundingClientRect();
-    if (!(pr.width > 0) || !(rr.height > 0)) return null;
-    return { x: pr.left - rr.left + pr.width / 2, y: pr.top - rr.top + pr.height / 2, k: pr.width / 64.4 };
+    if (!p || !p.parentNode) return null;
+    const w = p.offsetWidth || 0, h = p.offsetHeight || 0;
+    if (!(w > 0) || !(h > 0)) return null;
+    const st = p.querySelector('.AnimalPortrait_stickerContainer');
+    let x, y, d;
+    if (st && st.offsetWidth > 0) {
+        d = st.offsetWidth;
+        x = (st.offsetLeft || 0) + d / 2;
+        y = (st.offsetTop || 0) + (st.offsetHeight || d) / 2;
+        // offsets of the sticker are inside the portrait root (position:relative)
+        if (st.offsetParent === p) { x += p.offsetLeft || 0; y += p.offsetTop || 0; }
+        else { const pr = p.getBoundingClientRect(), sr = st.getBoundingClientRect(); x = (p.offsetLeft || 0) + sr.left - pr.left + d / 2; y = (p.offsetTop || 0) + sr.top - pr.top + sr.height / 2; }
+    }
+    else {
+        // no sticker (yet): the game's CSS, 3.5rem at 0.944rem in 4.44rem
+        d = w * 3.5 / 4.4444;
+        x = (p.offsetLeft || 0) + w * (0.9444 + 1.75) / 4.4444;
+        y = (p.offsetTop || 0) + h * (0.9444 + 1.75) / 4.4444;
+    }
+    return { p, x, y, k: d / PIC_D };
 }
+// our nodes right after the picture, in this order (only moved when out of place)
+function afterPicture(p, nodes) {
+    let ref = p;
+    for (const n of nodes) {
+        if (!n) continue;
+        if (ref.nextSibling !== n) p.parentNode.insertBefore(n, ref.nextSibling);
+        ref = n;
+    }
+}
+const rimOf = col => (lumOf(col) > 0.62 ? '#8A8580' : INK);
+const lumOf = h => {
+    const c = [1, 3, 5].map(i => parseInt(String(h).slice(i, i + 2), 16) || 0);
+    return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
+};
 const f2 = v => v.toFixed(2);
 function ringSvg(cols) {
     const R = RING, C = R.box / 2;
@@ -140,7 +186,7 @@ function ringSvg(cols) {
     const deg = px => px / (Math.PI * R.r / 180);
     let back = '', front = '';
     if (cols.length == 1 && cols[0][1]) {
-        back = `<circle cx="${C}" cy="${C}" r="${R.r}" fill="none" stroke="${INK}" stroke-width="${R.w + 2 * R.edge}"/>`;
+        back = `<circle cx="${C}" cy="${C}" r="${R.r}" fill="none" stroke="${rimOf(cols[0][0])}" stroke-width="${R.w + 2 * R.edge}"/>`;
         front = `<circle cx="${C}" cy="${C}" r="${R.r}" fill="none" stroke="${cols[0][0]}" stroke-width="${R.w}"/>`;
     }
     else {
@@ -150,7 +196,8 @@ function ringSvg(cols) {
         const piece = (a0, a1, col) => {
             const b0 = a0 + c, b1 = a1 - c, L = b1 - b0 > 180 ? 1 : 0;
             const d = `M${pt(r1, b0)}A${r1} ${r1} 0 ${L} 1 ${pt(r1, b1)}L${pt(r0, b1)}A${r0} ${r0} 0 ${L} 0 ${pt(r0, b0)}Z`;
-            back += `<path d="${d}" fill="${INK}" stroke="${INK}" stroke-width="${2 * (R.round + R.edge)}" stroke-linejoin="round"/>`;
+            const rim = rimOf(col);
+            back += `<path d="${d}" fill="${rim}" stroke="${rim}" stroke-width="${2 * (R.round + R.edge)}" stroke-linejoin="round"/>`;
             front += `<path d="${d}" fill="${col}" stroke="${col}" stroke-width="${2 * R.round}" stroke-linejoin="round"/>`;
         };
         cols.forEach(([col, shown], i) => {
@@ -183,7 +230,6 @@ function youngLayer(cls, sp, young, ghost) {
     d.className = cls;
     d.style.cssText = `position:absolute;display:flex;flex-direction:row;align-items:center;height:${YOUNG_H}px;border-radius:${YOUNG_H / 2}px;`
         + 'padding:0 5px 0 0;box-sizing:border-box;pointer-events:none;white-space:nowrap;';
-    d.style.zIndex = ghost ? '5' : '7';
     d.style.backgroundColor = ghost ? '#CDBBA9' : 'transparent';
     young.forEach((y, i) => {
         d.appendChild(youngChip(chipColour(sp, y.col, '')[0], ghost));
@@ -256,10 +302,7 @@ function longText(c) {
     return t;
 }
 
-function ourChild(row, cls) {
-    for (const n of row.childNodes || []) if (n.nodeType == 1 && n.classList && n.classList.contains(cls)) return n;
-    return null;
-}
+const ourChild = (row, cls) => row.querySelector('.' + cls);
 function dropColour(row) {
     for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
 }
@@ -285,8 +328,6 @@ function paintColour(row, badge, on) {
                 ring = document.createElement('div');
                 ring.className = RING_CLASS;
                 ring.style.cssText = 'position:absolute;pointer-events:none;';
-                ring.style.zIndex = '6';
-                row.appendChild(ring);
             }
             ring.style.width = `${f2(size)}px`;
             ring.style.height = `${f2(size)}px`;
@@ -308,14 +349,14 @@ function paintColour(row, badge, on) {
                 back = youngLayer(YOUNG_BACK_CLASS, sp, young, true);
                 front = youngLayer(YOUNG_CLASS, sp, young, false);
                 front.dataset.k = ykey;
-                row.appendChild(back);
-                row.appendChild(front);
             }
             for (const n of [back, front]) {
                 n.style.left = `${f2(pc.x + 14 * pc.k)}px`;
                 n.style.top = `${f2(pc.y + 26 * pc.k - YOUNG_H / 2)}px`;
             }
         }
+        // young background, ring, young chips: behind the game's badges
+        afterPicture(pc.p, [young.length ? back : null, cols.length ? ring : null, young.length ? front : null]);
     }
     // the hover badge: right of the breeding badge, same height, font and
     // rounding, PZ2 pink with white text; one text node
