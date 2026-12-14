@@ -490,8 +490,13 @@ export function colourBadgeData(l, m) {
 const NAMED = [
     // 14.12. (the zebras seen in game: "Amelanistic" came out black): lack of
     // melanin is light, so a-/hypo-melanistic before melanistic
-    [/albin|leuz|leuc|amelan|hypomelan|wei(ß|ss)|white|pale|blass|hell/i, '#F4F1EA', '#3B3226'],
+    [/albin|leuz|leuc|amelan|hypomelan|wei(ß|ss)|white|pale|blass|hell|light|ivory|elfenbein/i, '#F4F1EA', '#3B3226'],
+    // 14.12.: "Darker Variation" is a darker coat, not a black one
+    [/darker|dunkler/i, '#5A3A22', '#FFFFFF'],
     [/melan|schwarz|black|dunkel|dark/i, '#2B2B2B', '#FFFFFF'],
+    [/kupfer|copper/i, '#B8652F', '#FFFFFF'],
+    [/coffee|kaffee/i, '#6F4A2F', '#FFFFFF'],
+    [/oliv/i, '#7C7F3A', '#FFFFFF'],
     [/gold|gelb|yellow|xanth|blond|cream|creme/i, '#F2C230', '#3B2C00'],
     [/rot|red|eryth|rost|rust|orange|zimt|cinnamon/i, '#D2552E', '#FFFFFF'],
     [/blau|blue/i, '#3E95D6', '#FFFFFF'],
@@ -499,10 +504,17 @@ const NAMED = [
     [/braun|brown|schoko|choc/i, '#7A4E2D', '#FFFFFF'],
     [/gr(ü|ue)n|green/i, '#4E9A4E', '#FFFFFF'],
 ];
+// 14.12. (user report: the wolves' red variant): where the game's coat differs from
+// the Zoopedia name, the colour the animal really has, species -> switch -> colour
+const COAT = {
+    wolf_grey: { 3: ['#D2552E', '#FFFFFF'] },   // "Darker Variation" is the red wolf
+};
 const BY_POS = ['#B07CC6', '#E58FB0', '#6FB3A8', '#C9A06B', '#8C9BD9', '#D98C5F'];
 export function chipColour(sp, n, vis = '') {
     // 14.12. (user report: the colours came later than the genes): until this
     // game's Zoopedia is read (~40 s), the fixed list's names give the colour
+    const coat = n && (COAT[zooKey(sp)] || {})[n];
+    if (coat) return coat;
     const name = (n ? colourName(sp, n) || (COLOUR_SWITCHES[zooKey(sp)] || {})[n] : '') || vis;
     // 06.12. (MrPantone: pufferfish chips black, "Gelbe Farbvariante: ... schwarze
     // Flecken"): the variant's name before ':' first, the explanation after it
