@@ -11,6 +11,7 @@
 import { GENES } from './genetics.js';
 import { plain, translateText, childrenOf, val } from './gameui.js';
 import { tx, txl, isEnglish } from './i18n.js';
+import { COLOUR_SWITCHES } from './colourlist.js';
 
 const NL = String.fromCharCode(10);
 let fromLua = null;              // Map from the mailbox (via Lua)
@@ -240,13 +241,30 @@ function tidyLearned() {
 export function visibleMorph(l) {
     const vis = morphName(l);
     if (!vis || !(l.source == 'market' || l.source == 'storage')) return vis;
+    const k = morphKey(l);
+    if (k) return k.switchNo ? vis : '';
     return textVerdict(spKey(l.species), textOf(vis)) === false ? '' : vis;
+}
+// 14.12. (user report: one inventory per language?): the game's morph field is a
+// language-free key before BreedLab translates it, e.g.
+// "[Wolf_Grey_Variation_ColourMorph1_Value333]": ColourMorphK is switch K+1
+// (checked against the inventory: boar and red deer ColourMorph2 = 3,
+// warthog and beaver ColourMorph0 = 1); "_Variation_Male_" / "_Female_" are
+// the coats of the sexes (nyala, parakeet, sable antelope): plain coat.
+// { switchNo: n } or { switchNo: 0 } (plain coat), null when no such key
+export function morphKey(l) {
+    const raw = String((l && l.morph) || '').replace(/^colour morph\s*/, '');
+    const m = raw.match(/_Variation_ColourMorph(\d+)(?:_|\]|$)/i);
+    if (m) return { switchNo: Number(m[1]) + 1 };
+    if (/_Variation_(Male|Female)(?:_|\]|$)/i.test(raw)) return { switchNo: 0 };
+    return null;
 }
 function learnLoci(l, c) {
     tidyLearned();
     if (c) noteText(l, c, geneKeyOf(l));
     if (!c || !c.shows.length || !visibleMorph(l) || !(l.source == 'market' || l.source == 'storage')) return;
-    const n = Math.min(...c.shows), m = realMap(), k = spKey(l.species);
+    const key = morphKey(l);
+    const n = key && key.switchNo ? key.switchNo : Math.min(...c.shows), m = realMap(), k = spKey(l.species);
     const nm = nameMap(), vis = visibleMorph(l);
     if (!nm[k]) nm[k] = {};
     if (nm[k][n] != vis) {
@@ -325,7 +343,8 @@ export const colourName = (sp, n) => ((nameMap()[spKey(sp)] || {})[n] || (zooMap
 // not list the species (yet). Where it lists one, only its positions count
 // (wolf Fabio showed "2" from a position learned off a plain coat text).
 function zooPositions(sp) {
-    const z = zooMap()[zooKey(sp)];
+    // the Zoopedia as read in this game, else the fixed list (colourlist.js)
+    const z = zooMap()[zooKey(sp)] || COLOUR_SWITCHES[zooKey(sp)];
     return z ? Object.keys(z).filter(i => /^\d+$/.test(i)).map(Number) : null;
 }
 function realPositions(sp) {
@@ -432,6 +451,13 @@ function sideOf(x) {
     let c = onlyReal(c0, x.species);
     const vis = visibleMorph(x);
     if (c && noVisibleMorph(x)) c = { shows: [], carries: c.carries };
+    // 14.12.: the game's key names the switch: shown at once, genes or not
+    const key = vis ? morphKey(x) : null;
+    if (key && key.switchNo) {
+        const n = key.switchNo;
+        if (!c) return { shows: [n], carries: [], unknown: false, vis };
+        return { shows: c.shows.includes(n) ? c.shows : [n].concat(c.shows), carries: c.carries.filter(x2 => x2 != n), unknown: false, vis };
+    }
     if (!c) {
         // helper has not found it yet: the game's shown variant only
         if (!vis) return { shows: [], carries: [], unknown: true, vis: '' };
