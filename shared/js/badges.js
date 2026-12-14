@@ -341,6 +341,18 @@ export function listingOfRow(row, byName, taken = null) {
 }
 
 // badge every row; pick(l) returns { text, tone } or null (no change)
+// errors while building a badge: logged once per message (setBadgeErrorLog
+// gives the page's log, else the console)
+let errLog = null;
+const errSeen = new Set();
+export function setBadgeErrorLog(fn) { errLog = fn; }
+function badgeError(e, l) {
+    const msg = String((e && e.message) || e);
+    if (errSeen.has(msg)) return;
+    errSeen.add(msg);
+    const line = `Badge-Fehler (${(l && l.species) || '?'} ${(l && l.name) || ''}): ${msg} | ${String((e && e.stack) || '').split(String.fromCharCode(10)).slice(0, 3).join(' < ')}`;
+    try { if (errLog) errLog(line); else console.error(line); } catch (x) { /* nothing more to do */ }
+}
 export function decorate(listings, pick = badgeFor) {
     if (!listings.length) return;
     ensureStyle();
@@ -358,7 +370,11 @@ export function decorate(listings, pick = badgeFor) {
             dropColour();
             return;
         }
-        const b = pick(l);
+        // 14.12. (Patrick: no badges at all): one row's error no longer
+        // stops the others; logged once per message
+        let b = null;
+        try { b = pick(l); }
+        catch (e) { badgeError(e, l); return; }
         if (!b) return;
         if (b.hide) {
             if (badge) badge.remove();
@@ -398,9 +414,9 @@ export function decorate(listings, pick = badgeFor) {
         if (badge.style.fontSize != fs) badge.style.fontSize = fs;
         badge.style.background = b.tone;
         badge._colour = b.colour || null;
-        refreshRow(row);
+        try { refreshRow(row); } catch (e) { badgeError(e, l); }
     });
-    markSelected();
+    try { markSelected(); } catch (e) { badgeError(e, null); }
 }
 
 // the list's text without our badges: a new signature = new rows to read

@@ -136,7 +136,10 @@ function nameMap() {
 const TEXT_KEY = 'BreedLab.colourTexts';
 let texts = null, textsDirty = false;
 const seenText = new Set();
-const geneKeyOf = l => GENES.map(g => ((l.genes || {})[g] || []).map(p => p.join('')).join('')).join('');
+// 14.12. (user report: no badges at all once colour genes came in): gene pairs
+// are strings ("DC"), p.join threw for every offer with read genes and
+// stopped the whole badge loop
+const geneKeyOf = l => GENES.map(g => ((l.genes || {})[g] || []).map(p => (Array.isArray(p) ? p.join('') : String(p))).join('')).join('');
 function textMap() {
     if (!texts) {
         try { texts = JSON.parse(window.localStorage.getItem(TEXT_KEY) || '{}') || {}; } catch (e) { texts = {}; }
@@ -176,11 +179,14 @@ function noteText(l, c0, key) {
 // 14.12. (wolf Fabio "x 2", the wolf has variants at 1 and 3 only): AA at a
 // position the Zoopedia lists no variant for is no visible colour; counted
 // as plain coat (also for what was stored before this check)
+// a text that names a colour morph (melanistic, albino, ...) is a variant
+// wherever its AA sits, in case the Zoopedia's list of a species is short
+const MORPH_WORD = /albin|leu[cz]is|melanis|erythris|xanthi|piebald|gescheckt|isabell|spotless|king/i;
 function textCounts(k, t) {
     const e = (textMap()[k] || {})[t];
     if (!e) return null;
     const zp = zooPositions(k);
-    if (!zp) return e;
+    if (!zp || MORPH_WORD.test(t)) return e;
     const pos = {};
     let aa = 0;
     for (const n of Object.keys(e.pos || {})) if (zp.includes(Number(n))) { pos[n] = e.pos[n]; aa += e.pos[n]; }
@@ -324,8 +330,12 @@ function zooPositions(sp) {
 }
 function realPositions(sp) {
     const zp = zooPositions(sp);
-    if (zp) return zp;
     const learned = realMap()[spKey(sp)] || [];
+    if (zp) {
+        // learned from a morph-word name: kept even outside the Zoopedia's list
+        const nm = nameMap()[spKey(sp)] || {};
+        return [...new Set(zp.concat(learned.filter(n => MORPH_WORD.test(short(nm[n] || '')))))];
+    }
     return learned.length ? learned : null;
 }
 // the position of a variant the game shows by name ("Leuzistisch: ...")
@@ -336,7 +346,7 @@ function positionOfName(sp, vis) {
     const tp = textPosition(spKey(sp), textOf(vis));
     if (tp) return tp;
     const zp = zooPositions(sp);
-    const ok = n => n && (!zp || zp.includes(n));
+    const ok = n => n && (!zp || zp.includes(n) || MORPH_WORD.test(v));
     const low = t => String(t || '').trim().toLowerCase();
     for (const src of [nameMap()[spKey(sp)] || {}, zooMap()[zooKey(sp)] || {}]) {
         const n = Object.keys(src).find(i => src[i] && (short(src[i]) == v || low(src[i]) == low(vis) || low(src[i]) == low(v)));
