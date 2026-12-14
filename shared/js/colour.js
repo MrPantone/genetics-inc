@@ -530,7 +530,9 @@ export function colourWord(sp, n, vis = '') {
 const NAMED = [
     // 14.12. (the zebras seen in game: "Amelanistic" came out black): lack of
     // melanin is light, so a-/hypo-melanistic before melanistic
-    [/albin|leuz|leuc|amelan|hypomelan|wei(ß|ss)|white|pale|blass|hell|light|ivory|elfenbein/i, '#F4F1EA', '#3B3226'],
+    // 14.12. (MrPantone: springbok White and Ivory looked alike): ivory is cream
+    [/ivory|elfenbein/i, '#EADBB0', '#3B3226'],
+    [/albin|leuz|leuc|amelan|hypomelan|wei(ß|ss)|white|pale|blass|hell|light/i, '#F4F1EA', '#3B3226'],
     // 14.12.: "Darker Variation" is a darker coat, not a black one
     [/darker|dunkler/i, '#5A3A22', '#FFFFFF'],
     [/melan|schwarz|black|dunkel|dark/i, '#2B2B2B', '#FFFFFF'],
@@ -559,7 +561,36 @@ const COAT = {
                 4: ['#6F8FA8', '#FFFFFF'], 5: ['#D2552E', '#FFFFFF'], 6: ['#F4F1EA', '#3B3226'] },
 };
 const BY_POS = ['#B07CC6', '#E58FB0', '#6FB3A8', '#C9A06B', '#8C9BD9', '#D98C5F'];
+// 14.12. (MrPantone: springbok Black and King looked alike): two variants of
+// one species never share a chip colour; the later switch gets its own shade
+// (black -> dark chocolate, else noticeably lighter or darker)
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+const rgbHex = c => '#' + c.map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('').toUpperCase();
+const lum = h => { const [r, g, b] = hexRgb(h); return (0.299 * r + 0.587 * g + 0.114 * b) / 255; };
+function shade(bg, k) {
+    if (bg.toUpperCase() == '#2B2B2B' && k == 1) return '#3A2A1E';
+    const c = hexRgb(bg), up = lum(bg) < 0.5;
+    return rgbHex(c.map(v => (up ? v + (255 - v) * 0.3 * k : v * (1 - 0.25 * k))));
+}
 export function chipColour(sp, n, vis = '') {
+    const base = baseChipColour(sp, n, vis);
+    const zp = n ? zooPositions(sp) : null;
+    if (!zp || !zp.includes(n)) return base;
+    const used = [];
+    let out = base;
+    for (const m of zp.slice().sort((a, b) => a - b)) {
+        if (m > n) break;
+        let [bg, fg] = baseChipColour(sp, m, '');
+        for (let k = 1; used.includes(bg.toUpperCase()) && k < 4; k++) {
+            bg = shade(baseChipColour(sp, m, '')[0], k);
+            fg = lum(bg) < 0.55 ? '#FFFFFF' : '#3B3226';
+        }
+        used.push(bg.toUpperCase());
+        if (m == n) out = [bg, fg];
+    }
+    return out;
+}
+function baseChipColour(sp, n, vis = '') {
     // 14.12. (user report: the colours came later than the genes): until this
     // game's Zoopedia is read (~40 s), the fixed list's names give the colour
     const coat = n && (COAT[zooKey(sp)] || {})[n];
