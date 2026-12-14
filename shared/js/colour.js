@@ -494,6 +494,11 @@ const NAMED = [
     // 14.12.: "Darker Variation" is a darker coat, not a black one
     [/darker|dunkler/i, '#5A3A22', '#FFFFFF'],
     [/melan|schwarz|black|dunkel|dark/i, '#2B2B2B', '#FFFFFF'],
+    // 14.12. (user report: cheetah King = darker, black spots): patterns get the
+    // colour they look like, too
+    [/piebald|gescheckt|scheck/i, '#F4F1EA', '#3B3226'],
+    [/king/i, '#2B2B2B', '#FFFFFF'],
+    [/spotless|ungefleckt|fleckenlos/i, '#D9B26F', '#3B2C00'],
     [/kupfer|copper/i, '#B8652F', '#FFFFFF'],
     [/coffee|kaffee/i, '#6F4A2F', '#FFFFFF'],
     [/oliv/i, '#7C7F3A', '#FFFFFF'],
@@ -508,7 +513,10 @@ const NAMED = [
 // the Zoopedia name, the colour the animal really has, species -> switch -> colour
 const COAT = {
     wolf_grey: { 3: ['#D2552E', '#FFFFFF'] },   // "Darker Variation" is the red wolf
-    cheetah: { 2: ['#2B2B2B', '#FFFFFF'] },     // "King Morph": darker, black spots (Patrick)
+    // koi varieties by their look: Karasu black, Tancho white (red cap),
+    // Orenji Ogon orange, Asagi blue-grey, Aka Matsuba red, Bekko white
+    carp_koi: { 1: ['#2B2B2B', '#FFFFFF'], 2: ['#F4F1EA', '#3B3226'], 3: ['#E8892B', '#FFFFFF'],
+                4: ['#6F8FA8', '#FFFFFF'], 5: ['#D2552E', '#FFFFFF'], 6: ['#F4F1EA', '#3B3226'] },
 };
 const BY_POS = ['#B07CC6', '#E58FB0', '#6FB3A8', '#C9A06B', '#8C9BD9', '#D98C5F'];
 export function chipColour(sp, n, vis = '') {
