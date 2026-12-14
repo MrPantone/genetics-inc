@@ -508,6 +508,7 @@ const NAMED = [
 // the Zoopedia name, the colour the animal really has, species -> switch -> colour
 const COAT = {
     wolf_grey: { 3: ['#D2552E', '#FFFFFF'] },   // "Darker Variation" is the red wolf
+    cheetah: { 2: ['#2B2B2B', '#FFFFFF'] },     // "King Morph": darker, black spots (Patrick)
 };
 const BY_POS = ['#B07CC6', '#E58FB0', '#6FB3A8', '#C9A06B', '#8C9BD9', '#D98C5F'];
 export function chipColour(sp, n, vis = '') {
