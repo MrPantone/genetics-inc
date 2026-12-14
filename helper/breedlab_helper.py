@@ -1065,7 +1065,16 @@ class Helper:
         b = self._beacon(read, handle, regions)
         self.stats["beacon_s"] = self.stats.get("beacon_s", 0.0) + time.time() - t0
         if not b:
-            raise NotReady(f"no {MOD} beacon in memory ({MOD} running, park open?)")
+            # 1.10.3 (MrPantone 14.12.: pages used to show colours in 0.3-0.5 s):
+            # the market's offer list (pointer chain) gives the open pages'
+            # colour genes without the mod's beacon; after a game start the
+            # beacon came minutes later and nothing went out meanwhile
+            if not (GENETICSINC and self._offer_list(read)):
+                raise NotReady(f"no {MOD} beacon in memory ({MOD} running, park open?)")
+            if not getattr(self, "said_no_beacon", False):
+                self.said_no_beacon = True
+                say("noch kein Beacon: Farbgene der Angebotsliste gehen schon raus")
+            b = (0, {"seq": self.beacon_seq, "animals": [], "pool": [], "log": None})
         beacon = b[1]
         self.write_log(beacon.get("log"))
         lines, n_park = [], 0
@@ -1258,7 +1267,7 @@ class Helper:
     def peek(self, read, handle) -> bool:
         """Cheap look between refreshes: a page was read since the last
         refresh and holds an animal without colour gene -> refresh now."""
-        if not self.beacon_hint:
+        if not self.beacon_hint and not (GENETICSINC and self.list_keys):
             return False
         try:
             # every 0.5 s: small hint regions whole, big ones only +-8 MB around the last beacon
@@ -1281,7 +1290,7 @@ class Helper:
                 self.stats["peeks"] += 1
                 self.fast = True
                 return True
-            b = B.find_beacon(read, wins)
+            b = B.find_beacon(read, wins) if wins else None
             if not b or b[1]["seq"] < self.beacon_seq:
                 return False
             with self.lock:
