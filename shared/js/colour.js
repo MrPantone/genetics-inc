@@ -99,7 +99,6 @@ export function morphName(l) {
 export const MORPH_ON = '\u0001', MORPH_OFF = '\u0002';
 
 // a market / storage row whose game morph field says plain colours
-const noVisibleMorph = l => l && typeof l.morph == 'string' && (l.source == 'market' || l.source == 'storage') && !visibleMorph(l);
 
 // 06.12. (MrPantone: only real colour variants): which gene positions give a
 // visible variant, learned per species from market / storage rows where the
@@ -204,11 +203,7 @@ function textCounts(k, t) {
 function textVerdict(k, t) {
     const e = textCounts(k, t);
     if (!e || !(e.aa + e.plain)) return null;
-    // 15.12. 18:25 (MrPantone: plain Thomson's gazelles with a full chip 1):
-    // every animal with a real colour text has AA somewhere; a text also seen
-    // on animals without AA is the plain coat, however many plain ones
-    // happen to be AA at a listed position (gazelles: 1 in 6 at switch 1)
-    return e.aa > 0 && e.plain * 10 <= e.aa;
+    return e.aa > e.plain;
 }
 // the position most offers with this text show (0 = unknown)
 function textPosition(k, t) {
@@ -400,7 +395,9 @@ export function colourTag(l) {
     // variant for shows nothing; the game's own morph field (market and
     // storage rows have it, '' when plain) is the proof of a visible colour
     // (MrPantone: only real colour variants, so nothing is said about it)
-    if (c && c.shows.length && noVisibleMorph(l)) return c.carries.length ? txl` | Träger ${c.carries.join(',')}` : '';
+    // 15.12. 18:31 (MrPantone's warthog Jahi: AA at 1, plain row text, the
+    // game's info panel says Leucistic): the genes decide "shows"; a plain
+    // row text never takes it away
     if (c && c.shows.length) return txl` | zeigt Farbe ${c.shows.join(',')}` + (vis ? MORPH_ON + ` (${vis})` + MORPH_OFF : '');
     const carry = c && c.carries.length ? txl` | Träger ${c.carries.join(',')}` : '';
     if (vis) return txl` | Farbvariante${MORPH_ON + ': ' + vis + MORPH_OFF}` + carry;
@@ -423,9 +420,6 @@ export function partnerColourTag(m) {
 export function youngColourTag(l, m) {
     let a = onlyReal(colourOfListing(l), l.species), b = m && m.genes ? onlyReal(colourOfListing(m), m.species) : null;
     if (!a || !b) return '';
-    // a double gene without a visible variant is no colour for the young
-    if (noVisibleMorph(l)) a = { shows: [], carries: a.carries };
-    if (noVisibleMorph(m)) b = { shows: [], carries: b.carries };
     const state = (c, n) => (c.shows.includes(n) ? 2 : (c.carries.includes(n) ? 1 : 0));
     let best = 0, col = 0;
     for (let n = 1; n <= 6; n++) {
@@ -462,7 +456,9 @@ function sideOf(x) {
     learnLoci(x, c0);
     let c = onlyReal(c0, x.species);
     const vis = visibleMorph(x);
-    if (c && noVisibleMorph(x)) c = { shows: [], carries: c.carries };
+    // 15.12. 18:31 (MrPantone's warthog Jahi: AA at 1, plain row text, the
+    // game's info panel says Leucistic): the genes decide "shows"; a plain
+    // row text never takes it away
     // 14.12.: the game's key names the switch: shown at once, genes or not
     const key = vis ? morphKey(x) : null;
     if (key && key.switchNo) {
@@ -559,6 +555,8 @@ const NAMED = [
 // the Zoopedia name, the colour the animal really has, species -> switch -> colour
 const COAT = {
     wolf_grey: { 3: ['#D2552E', '#FFFFFF'] },   // "Darker Variation" is the red wolf
+    // 15.12. 18:32 (MrPantone: leucistic warthogs are grey, "White-grey coarse hairs")
+    warthog_common: { 1: ['#B9B5AE', '#2B2B2B'] },
     // koi varieties by their look: Karasu black, Tancho white (red cap),
     // Orenji Ogon orange, Asagi blue-grey, Aka Matsuba red, Bekko white
     carp_koi: { 1: ['#2B2B2B', '#FFFFFF'], 2: ['#F4F1EA', '#3B3226'], 3: ['#E8892B', '#FFFFFF'],
