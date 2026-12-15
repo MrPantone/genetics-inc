@@ -159,6 +159,7 @@ end
 Logic.sBeacon = ""
 Logic.nBeaconSeq = 0
 Logic.sPoolBeacon = ""
+Logic.sLogBlock = ""
 Logic.sBeaconState = "not built yet"
 Logic.nMailboxCap = 131072
 Logic.sMailbox = "GENETICS_" .. "MAILBOX_v1|CAP=" .. string.format("%08d", Logic.nMailboxCap) .. "|"
@@ -179,6 +180,12 @@ Logic.BuildBeacon = function(self)
 	self.sBeacon = "GENETICS_" .. "BEACON_v1|" .. self.nBeaconSeq .. "|0|0\n"
 		.. "POOL|" .. #tPool .. "\n" .. table.concat(tPool, "\n") .. (#tPool > 0 and "\n" or "")
 		.. "GENETICS_" .. "BEACON_END\n"
+	-- 15.12.: the log behind the end marker, as BreedLab's (helper: gi.log)
+	local sLog = string.gsub(string.sub(tostring(self.sLogBlock or ""), 1, 120000), "[^\n\t\032-\126]", "?")
+	if sLog ~= "" then
+		local _, nLines = string.gsub(sLog, "\n", "")
+		self.sBeacon = self.sBeacon .. "GENETICS_" .. "LOG|" .. (nLines + 1) .. "\n" .. sLog .. "\nGENETICS_" .. "LOG_END\n"
+	end
 	self.sBeaconState = string.format("seq %d, %d pool, %d bytes", self.nBeaconSeq, #tPool, #self.sBeacon)
 end
 

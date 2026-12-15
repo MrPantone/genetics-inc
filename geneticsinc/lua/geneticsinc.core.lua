@@ -943,6 +943,9 @@ Core._Beat = function(self)
 	if Logic == nil then
 		return nil
 	end
+	-- 15.12.: the log rides along behind the beacon; the helper copies it
+	-- to Documents\GeneticsInc\gi.log (read-only, as BreedLab's log)
+	pcall(function() Logic.sLogBlock = (string.gsub(self:LogText(), "^NOW[^\n]*\n?", "")) end)
 	local bOk, sColour = pcall(Logic.BeaconNow, Logic)
 	if not bOk then
 		return nil

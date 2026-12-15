@@ -16,7 +16,7 @@ and while the game runs it every 15 s:
 Genetics Inc. flavour (build_helper.bat geneticsinc): GeneticsInc-Helper.exe in
 Documents\\GeneticsInc, reads only Genetics Inc.'s beacon (storage/market pool) and
 writes only the "colourgenes" channel of Genetics Inc.'s own mailbox (GENETICS_
-marker); no park table, no pause switch, no log copy.
+marker), and copies its log to gi.log; no park table, no pause switch.
 
 When the game closes it lets go of the process and waits for the next start.
 Nothing is ever written into the game apart from the mailbox. The old web
@@ -54,7 +54,8 @@ import chainlearn as CL
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.10.3"
+VERSION = "1.10.4"
+# 1.10.4 (15.12.): Genetics Inc. flavour copies its log to gi.log too
 # 1.9.0 (09.12., a small game patch after 06.12. broke both fixed chains
 # below and nobody wants to run scan scripts after every patch): the helper
 # keeps its shortcuts up to date itself (chainlearn.py). After the slow
@@ -266,8 +267,9 @@ class Files:
     def __init__(self, d: Path):
         self.dir = d
         self.control = d / "breedlab-control.txt"
-        self.log = d / "breedlab-log.txt"
-        self.archive = d / "breedlab-log-archive.txt"
+        # 15.12.: Genetics Inc. writes its own log too (gi.log), from its beacon
+        self.log = d / ("gi.log" if GENETICSINC else "breedlab-log.txt")
+        self.archive = d / ("gi-log-archive.txt" if GENETICSINC else "breedlab-log-archive.txt")
         self.colourgenes = d / "colourgenes.txt"
         self.pool = d / "pool_colourgenes.json"
         self.hints = d / "hints.json"
