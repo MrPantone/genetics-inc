@@ -109,7 +109,8 @@ export const HOVER_CLASS = 'BL_colourHover';
 export const PCHIPS_CLASS = 'BL_partnerChips';
 export const COL_CLASS = 'BL_colourColumn';
 export const SORT_CLASS = 'BL_colourSort';
-const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS, COL_CLASS, SORT_CLASS];
+export const FILT_CLASS = 'BL_colourFilter';
+const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS, COL_CLASS, SORT_CLASS, FILT_CLASS];
 const isOurClass = n => !!(n && n.classList && OUR_CLASSES.some(c => n.classList.contains(c)));
 // 06.12. (MrPantone: the market page froze): our own nodes, for the pages'
 // MutationObservers: badges, ring, young badge, hover badge and everything in
@@ -394,9 +395,12 @@ let gapMemo = '';
 // engine lays out after our task, so a fresh row still measures its old gap;
 // sizes come from the known column width, and the rows are painted once more
 // after the layout
-let gapLater = 0;
-function gapSet(e, w) {
-    if (!e._blGap && !gapLater) gapLater = setTimeout(() => { gapLater = 0; geoAt = 0; if (lastDecorate) try { decorate(...lastDecorate); } catch (x) { badgeError(x, null); } }, 150);
+let gapLater = 0, labelWait = false;
+function gapSet(e, w, head) {
+    // 16.12. 00:24 (MrPantone: the header label also starts elsewhere): a new
+    // header hides our label until the rows are laid out
+    if (!e._blGap && head) labelWait = true;
+    if (!e._blGap && !gapLater) gapLater = setTimeout(() => { gapLater = 0; geoAt = 0; labelWait = false; if (lastDecorate) try { decorate(...lastDecorate); } catch (x) { badgeError(x, null); } }, 150);
     if (!e._blGap) e._blGap = [e.style.marginRight || '-', e.style.flexShrink || '-'];
     const v = `${f2(w)}px`;
     if (e.style.marginRight != v) e.style.marginRight = v;
@@ -427,7 +431,7 @@ function colIntegrate() {
     const w = INT_W * remPx();
     const R = e => e.getBoundingClientRect();
     const before = `${Math.round(R(hp.a).width)}/${Math.round(R(row0.a).width)}`;
-    for (const p of pairs) if (p.a) gapSet(p.a, w);
+    for (const p of pairs) if (p.a) gapSet(p.a, w, p.head);
     gapOn = true;
     geoAt = 0;
     const g = gapGeo(row0);
@@ -1089,6 +1093,7 @@ export function decorate(listings, pick = badgeFor) {
     });
     try { markSelected(); } catch (e) { badgeError(e, null); }
     try { colourSort(); } catch (e) { badgeError(e, null); }
+    try { colourFilter(); } catch (e) { badgeError(e, null); }
 }
 
 // the list's text without our badges: a new signature = new rows to read
@@ -1190,10 +1195,122 @@ function colourSort() {
         const left = `${f2(geo.x + Math.max(0, (geo.w - btn.getBoundingClientRect().width) / 2) - rr.left)}px`, top = `${f2(hr.top + hr.height / 2 - 7.5 - rr.top)}px`;
         if (btn.style.left != left) btn.style.left = left;
         if (btn.style.top != top) btn.style.top = top;
+        const op = labelWait ? '0' : '1';
+        if (btn.style.opacity != op) btn.style.opacity = op;
     }
     if (!sortOn) return;
     const rows = [...document.querySelectorAll(ROW_SELECTOR)];
     if (!rows.length || rowsKey(rows) != sortRows) { sortOff('new page or filter'); return; }
     if (sortApply(rows, false)) sortOff('rows rebuilt');
+}
+
+// ---- 16.12. 00:25 (MrPantone: "you cannot search yet"): a funnel right of the
+// column's label opens a small list of the colours on this page (chip per
+// species and switch) and shows / carries / any. Rows without a chosen
+// colour are dimmed (opacity, no row is moved or hidden, so a click or a
+// purchase still hits the animal under the pointer). The choice is kept per
+// species while paging.
+const filt = { sel: new Set(), mode: 'any', open: false };
+const rowCol = row => { const b = row.querySelector('.' + BADGE_CLASS); return b && b._colour; };
+function filtMatch(c) {
+    if (!c || !c.me || c.me.unknown) return false;
+    const ok = n => filt.sel.has(c.species + '|' + n);
+    return (filt.mode != 'carries' && c.me.shows.some(ok)) || (filt.mode != 'shows' && c.me.carries.some(ok));
+}
+function filtRows() {
+    for (const row of document.querySelectorAll(ROW_SELECTOR)) {
+        const el = outerOf(row), v = filt.sel.size && !filtMatch(rowCol(row)) ? '0.25' : '';
+        if (el.style.opacity != v) el.style.opacity = v;
+    }
+}
+function filtSay() {
+    badgeNote(`Colour filter: ${filt.sel.size ? [...filt.sel].join(', ') + ' (' + filt.mode + ')' : 'off'}`);
+}
+function filtPop(btn) {
+    let pop = document.querySelector('.' + FILT_CLASS + '.pop');
+    if (!filt.open) { if (pop) pop.remove(); return; }
+    // the colours on this page and the chosen ones
+    const seen = new Map();
+    for (const row of document.querySelectorAll(ROW_SELECTOR)) {
+        const c = rowCol(row);
+        if (c && c.me) for (const [col, , n] of colourList(c.species, c.me)) if (n > 0 && !seen.has(c.species + '|' + n)) seen.set(c.species + '|' + n, [c.species, n, col]);
+    }
+    for (const k of filt.sel) if (!seen.has(k)) { const [sp, n] = k.split('|'); seen.set(k, [sp, Number(n), chipColour(sp, Number(n), '')[0]]); }
+    const key = JSON.stringify([[...seen.keys()], [...filt.sel], filt.mode]);
+    if (!pop) {
+        pop = document.createElement('div');
+        pop.className = FILT_CLASS + ' pop';
+        pop.style.cssText = 'position:absolute;z-index:60;background-color:#FBF3E4;border:2px solid #C9B79C;border-radius:8px;padding:6px;display:flex;flex-direction:column;';
+        document.body.appendChild(pop);
+        // gone with the list (another screen): the popup goes too
+        const t = setInterval(() => {
+            if (pop.parentNode && document.body.contains(btn) && btn.getBoundingClientRect().width > 0) return;
+            clearInterval(t);
+            pop.remove();
+            filt.open = false;
+        }, 500);
+    }
+    const r = btn.getBoundingClientRect();
+    pop.style.left = `${f2(r.left - 8)}px`;
+    pop.style.top = `${f2(r.bottom + 6)}px`;
+    if (pop.dataset.k == key) return;
+    pop.dataset.k = key;
+    pop.textContent = '';
+    const line = () => { const d = document.createElement('div'); d.style.cssText = 'display:flex;flex-direction:row;align-items:center;margin:2px 0px;'; pop.appendChild(d); return d; };
+    const text = (box, t, on, fn) => {
+        const d = document.createElement('div');
+        d.style.cssText = `padding:2px 7px;margin-right:4px;border-radius:9px;font-size:13px;font-weight:bold;line-height:16px;cursor:pointer;white-space:nowrap;color:${on ? '#FFFFFF' : '#5A5048'};background-color:${on ? '#E05A82' : '#EFE3CF'};`;
+        d.textContent = t;
+        d.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); fn(); });
+        box.appendChild(d);
+    };
+    const redo = () => { filtRows(); filtSay(); filtPop(btn); filtState(btn); };
+    const m = line();
+    for (const [k, t] of [['any', tx('egal')], ['shows', tx('zeigt')], ['carries', tx('trägt')]]) text(m, t, filt.mode == k, () => { filt.mode = k; redo(); });
+    const species = new Set([...seen.values()].map(v => v[0]));
+    for (const sp of species) {
+        const l = line();
+        if (species.size > 1) { const n = document.createElement('div'); n.style.cssText = 'font-size:12px;color:#5A5048;margin-right:6px;white-space:nowrap;'; n.textContent = speciesLabel(sp) || sp; l.appendChild(n); }
+        for (const [k, [s2, n, col]] of seen) {
+            if (s2 != sp) continue;
+            const w = document.createElement('div');
+            const on = filt.sel.has(k);
+            w.style.cssText = `margin-right:4px;padding:1px;border-radius:15px;cursor:pointer;border:2px solid ${on ? '#E05A82' : 'transparent'};`;
+            if (filt.sel.size && !on) w.style.opacity = '0.55';
+            w.appendChild(ownChip(24, col, true, n));
+            w.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); if (on) filt.sel.delete(k); else filt.sel.add(k); redo(); });
+            l.appendChild(w);
+        }
+    }
+    if (!seen.size) { const l = line(); l.textContent = tx('keine Farbe'); }
+    const b = line();
+    if (filt.sel.size) text(b, tx('alle zeigen'), false, () => { filt.sel.clear(); redo(); });
+    text(b, '×', false, () => { filt.open = false; filtPop(btn); });
+}
+function filtState(btn) {
+    const c = filt.sel.size ? '#E05A82' : '#5A5048';
+    const p = btn.querySelector('polygon');
+    if (p && p.getAttribute('fill') != c) p.setAttribute('fill', c);
+}
+function colourFilter() {
+    const label = document.querySelector('.' + SORT_CLASS);
+    let btn = document.querySelector('.' + FILT_CLASS + '.fun');
+    if (!label || !label.parentNode) { if (btn) btn.remove(); filt.open = false; filtPop(null); filtRows(); return; }
+    if (!btn || btn.parentNode !== label.parentNode) {
+        if (btn) btn.remove();
+        btn = document.createElement('div');
+        btn.className = FILT_CLASS + ' fun';
+        btn.style.cssText = 'position:absolute;z-index:4;width:14px;height:14px;cursor:pointer;';
+        btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><polygon points="1,2 13,2 8.5,7.5 8.5,12.5 5.5,11 5.5,7.5" fill="#5A5048"/></svg>';
+        btn.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); filt.open = !filt.open; filtPop(btn); });
+        label.parentNode.appendChild(btn);
+    }
+    const left = `${f2(label.offsetLeft + label.offsetWidth + 3)}px`, top = `${f2(label.offsetTop + 1)}px`;
+    if (btn.style.left != left) btn.style.left = left;
+    if (btn.style.top != top) btn.style.top = top;
+    if (btn.style.opacity != label.style.opacity) btn.style.opacity = label.style.opacity;
+    filtState(btn);
+    filtRows();
+    if (filt.open) filtPop(btn);
 }
 

@@ -304,6 +304,8 @@ const EN = {
     'ohne Farbe': 'no colour',
     'und': 'and',
     'Farbe': 'Colour',
+    'egal': 'any',
+    'alle zeigen': 'show all',
     'verdeckt': 'hidden',
     'Markt wird Seite für Seite gelesen...': 'Reading the market page by page...',
     'Markt: Seite {} von {} gelesen, {} Angebote.': 'Market: page {0} of {1} read, {2} offers.',
