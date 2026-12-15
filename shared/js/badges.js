@@ -2,7 +2,7 @@
 // Each row of the game's list gets a small badge in the game's style:
 // "Zucht 82% - Rufus, Wolf Nord | Seller | zeigt Farbe 1" or, without a
 // partner, the gene average. Moved out of market.js 06.12.
-import { GENES, geneValue, locusValue } from './genetics.js';
+import { GENES, geneValue, locusValue, scoreOpts } from './genetics.js';
 import { speciesLabel, isCash, onMarketScreen, onStorageScreen } from './gameui.js';
 import { fertileShare, placeOf } from './bestmatch.js';
 import { colourBadgeData, chipColour, colourWord, MORPH_ON, MORPH_OFF } from './colour.js';
@@ -30,10 +30,15 @@ export function badgeFor(l) {
     // 06.12. (MrPantone): a shoal has no genes worth an average, its size instead
     if (l.isShoal) return { text: l.shoalSize ? txl`Schwarm: ${l.shoalSize} Tiere` : tx('Schwarm'), tone: '#546A8C' };
     if (l.best) {
-        const s = Math.round(l.best.score);
         const o = badgeOpts;
-        if (s < o.minScore) return { hide: true };
-        const tone = s >= o.good ? '#589690' : (s >= o.ok ? '#F09000' : '#725B4A');
+        // 15.12. (community): ranked by the best possible young, the badge
+        // shows both: "Zucht 74% · max 100%"; hide and colour go by max then
+        const avg = Math.round(l.best.avg != null ? l.best.avg : l.best.score);
+        const byMax = scoreOpts.rank == 'max' && l.best.max != null;
+        const v = byMax ? Math.round(l.best.max) : avg;
+        const s = byMax ? `${avg}% · max ${v}` : avg;
+        if (v < o.minScore) return { hide: true };
+        const tone = v >= o.good ? '#589690' : (v >= o.ok ? '#F09000' : '#725B4A');
         const old = fertileShare(l) < 0.25 ? tx(' | alt') : '';
         // 12.11. (MrPantone): the market has no family data, "Verwandtschaft ?" said
         // nothing; the seller zoo shows which offers may be siblings

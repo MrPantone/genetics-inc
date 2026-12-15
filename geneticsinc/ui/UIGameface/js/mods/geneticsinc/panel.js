@@ -9,6 +9,7 @@
 // forgets localStorage at every start) and reach the other page at once.
 // Inline styles only: the game's UI engine is picky with style sheets.
 import { badgeOpts } from './badges.js';
+import { scoreOpts } from './genetics.js';
 import { uiLang } from './i18n.js';
 
 // 06.12. (MrPantone): the menu in the game's language, or the one chosen under
@@ -30,6 +31,9 @@ const MENU_DE = {
     "Storage": "Aufbewahrung",
     "Scores": "Werte",
     "Hide badges below": "Badges ausblenden unter",
+    "Breeding % by": "Zucht-% nach",
+    "Average young": "Durchschnitt",
+    "Best possible": "Bestmöglich",
     "Green from": "Grün ab",
     "Orange from": "Orange ab",
     "Look": "Aussehen",
@@ -90,7 +94,7 @@ const C = { sand: '#E1C37A', cream: '#FFF2DD', brown: '#725B4A', line: '#E3D4C0'
 
 export const DEFAULTS = {
     market: true, storage: true, partner: true, place: true, seller: true, colour: true,
-    minScore: 0, good: 75, ok: 60, size: 11, pool: 'both', parkMarks: true, lang: 'auto',
+    minScore: 0, good: 75, ok: 60, size: 11, pool: 'both', parkMarks: true, lang: 'auto', rank: 'avg',
 };
 export const settings = Object.assign({}, DEFAULTS);
 
@@ -115,6 +119,8 @@ export function onSettings(fn) {
 
 function apply() {
     for (const k of Object.keys(badgeOpts)) if (k in settings) badgeOpts[k] = settings[k];
+    // 15.12. (community): rank partners by the expected or the best possible young
+    scoreOpts.rank = settings.rank == 'max' ? 'max' : 'avg';
     // the badges' language (shared/js/i18n.js reads window.BreedLabLang)
     window.BreedLabLang = settings.lang == 'en' || settings.lang == 'de' ? settings.lang : undefined;
     for (const fn of listeners) {
@@ -246,6 +252,7 @@ function renderDisplay() {
     body.appendChild(toggle(M('Colour morphs and carriers'), 'colour'));
     body.appendChild(choice(M('Partners from'), 'pool', [['both', M('Park + storage')], ['park', M('Park')], ['storage', M('Storage')]]));
     body.appendChild(heading(M('Scores')));
+    body.appendChild(choice(M('Breeding % by'), 'rank', [['avg', M('Average young')], ['max', M('Best possible')]]));
     body.appendChild(stepper(M('Hide badges below'), 'minScore', 5, 0, 95, '%'));
     body.appendChild(stepper(M('Green from'), 'good', 5, 5, 100, '%'));
     body.appendChild(stepper(M('Orange from'), 'ok', 5, 0, 95, '%'));

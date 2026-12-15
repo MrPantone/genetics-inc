@@ -58,27 +58,38 @@ export function expGene(pa, pb, g) {
     return s / n * 100;
 }
 
-// expected % (rounded) and chance of 100 % for one gene of a pairing
+// expected % (rounded), chance of 100 %, and the lowest and highest %
+// a young can reach for one gene of a pairing.
+// 15.12. (community): a pair whose young can reach 100 % may have a lower
+// expected value than a pair stuck at 83 %; max shows the potential.
+// Highest per locus: vitality/longevity 1 when both parents carry a good
+// letter there (0.5 when one does); fertility/immunity 1 when any letter
+// of one parent differs from any letter of the other. Lowest: the same
+// with "every" instead of "any".
 export function forecastGene(a, b, g) {
     const n = Math.min(a.length, b.length);
     if (!n) return null;
-    let sum = 0, all = 1;
+    let sum = 0, all = 1, hi = 0, lo = 0;
     for (let i = 0; i < n; i++) {
         let v;
         if (ALLELE[g]) {
             const pa = goodShare(a[i]), pb = goodShare(b[i]);
             v = (pa + pb) / 2;
             all *= pa * pb;
+            hi += ((pa > 0 ? 1 : 0) + (pb > 0 ? 1 : 0)) / 2;
+            lo += ((pa == 1 ? 1 : 0) + (pb == 1 ? 1 : 0)) / 2;
         }
         else {
             let diff = 0;
             for (const x of [a[i][0], a[i][1]]) for (const y of [b[i][0], b[i][1]]) if (x != y) diff++;
             v = diff / 4;
             all *= diff / 4;
+            hi += diff > 0 ? 1 : 0;
+            lo += diff == 4 ? 1 : 0;
         }
         sum += v;
     }
-    return { exp: Math.round(sum / n * 100), top: Math.round(all * 100) };
+    return { exp: Math.round(sum / n * 100), top: Math.round(all * 100), max: Math.round(hi / n * 100), min: Math.round(lo / n * 100) };
 }
 
 // weighted expected average of the young (not rounded per gene)
@@ -93,20 +104,32 @@ export function pairScore(a, b) {
     return w ? t / w : 0;
 }
 
+// How the market ranks partners (Genetics Inc. setting, 15.12. community):
+//   'avg': by the expected young (default, as before)
+//   'max': by the best young the pair can have (for 100 % breeders), the
+//          expected young only breaks ties
+export const scoreOpts = { rank: 'avg' };
+
 // one pairing as the market shows it: weighted score of the per-gene
-// rounded forecasts, plus a text "Vit 75 (100%: 12%), ..."
+// rounded forecasts (avg = expected, max = best possible young), the
+// ranking score by scoreOpts.rank, plus a text "Vit 75 (max 100, 100%: 12%), ..."
 export function pairing(a, b) {
-    let tot = 0, n = 0;
+    let tot = 0, hi = 0, n = 0;
     const parts = [];
     for (const g of GENES) {
         const f = forecastGene(a.genes[g] || [], b.genes[g] || [], g);
         if (!f) continue;
         const w = GENE_WEIGHT[g];
         tot += f.exp * w;
+        hi += f.max * w;
         n += w;
-        parts.push(`${GENE_SHORT[g]} ${f.exp} (100%: ${f.top}%)`);
+        parts.push(`${GENE_SHORT[g]} ${f.exp} (max ${f.max}, 100%: ${f.top}%)`);
     }
-    return n ? { score: tot / n, text: parts.join(', ') } : null;
+    if (!n) return null;
+    const avg = tot / n, max = hi / n;
+    // max mode: max decides, avg (0..100) only below one point of max
+    const score = scoreOpts.rank == 'max' ? max + avg / 1000 : avg;
+    return { score, avg, max, text: parts.join(', ') };
 }
 
 // 06.12. (MrPantone; offer_scan.py dump): animal GUIDs are UUIDv7, the first 48

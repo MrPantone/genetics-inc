@@ -1,6 +1,7 @@
 // Shared "best match" (BreedLab and Genetics Inc.): for an offer or storage
 // animal the best partner among the park and storage animals, by the
-// expected genes of the young, weighted by the fertile time both have left.
+// expected genes of the young (or, with scoreOpts.rank 'max', the best
+// young the pair can have), weighted by the fertile time both have left.
 // Family facts (Lua asks the game like "Compare mates") keep parent/child
 // and siblings apart. Moved out of market.js 06.12.
 //

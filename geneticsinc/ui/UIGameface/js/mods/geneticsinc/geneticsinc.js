@@ -123,7 +123,7 @@ function logPage(page, what) {
     const rated = page.filter(l => l.best);
     const top = rated.sort((a, b) => b.best.score - a.best.score)[0];
     log(`${what}: ${page.length} animals, ${rated.length} with a partner in your zoo`
-        + (top ? `, best ${Math.round(top.best.score)}% (${top.name} with ${top.best.m.name})` : ''));
+        + (top ? `, best ${Math.round(top.best.avg)}% (max ${Math.round(top.best.max)}%, ${top.name} with ${top.best.m.name})` : ''));
 }
 
 function decorateNow() {
