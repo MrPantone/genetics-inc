@@ -356,7 +356,10 @@ function colGeometry() {
 }
 // ---- 15.12. 18:16 (MrPantone: a column of our own inside the table): our
 // column between maturity and the genetic rating, INT_W wide (see gapSet)
-const INT_W = 5.5;   // 18:26 (MrPantone: springboks with 4 colours were cramped); 23:55 larger chips
+const INT_W = 7.5;   // 18:26 (MrPantone: springboks with 4 colours were cramped); 23:55 larger chips; 16.12. 00:50 more room
+// 16.12. 00:50 (MrPantone: maturity and appeal a bit narrower, more room for
+// the colours): both get a fixed width, header and rows alike
+const MAT_W = 7.5, APP_W = 6.5;
 function remPx() { return parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 18; }
 // 15.12. 18:47 (MrPantone: "Colour" still sat inside Maturity's header box):
 // the header columns are the children of the one element that holds both the
@@ -412,9 +415,24 @@ function gapUnset(e) {
     e.style.flexShrink = e._blGap[1] == '-' ? '' : e._blGap[1];
     e._blGap = null;
 }
+const FIX_PROPS = ['flexBasis', 'flexGrow', 'flexShrink', 'width', 'minWidth', 'maxWidth'];
+function fixW(e, px) {
+    if (!e) return;
+    if (!e._blFix) e._blFix = FIX_PROPS.map(k => e.style[k]);
+    const v = `${f2(px)}px`;
+    if (e.style.width == v) return;
+    e.style.flexGrow = '0'; e.style.flexShrink = '0';
+    e.style.flexBasis = v; e.style.width = v; e.style.minWidth = v; e.style.maxWidth = v;
+}
+function unfixW(e) {
+    if (!e || !e._blFix) return;
+    FIX_PROPS.forEach((k, i) => { e.style[k] = e._blFix[i]; });
+    e._blFix = null;
+}
+function nextGame(e) { let n = e && e.nextElementSibling; while (n && isOurNode(n)) n = n.nextElementSibling; return n; }
 let gapOn = false;
 function colRevert(why) {
-    for (const p of intPairs()) gapUnset(p.a);
+    for (const p of intPairs()) { gapUnset(p.a); unfixW(p.a); unfixW(nextGame(p.r)); }
     if (gapOn || why) { gapOn = false; badgeNote(`Colour column: overlay (${why})`); }
 }
 // 15.12. 19:00 (MrPantone's log: storage measured with the market header and
@@ -431,7 +449,8 @@ function colIntegrate() {
     const w = INT_W * remPx();
     const R = e => e.getBoundingClientRect();
     const before = `${Math.round(R(hp.a).width)}/${Math.round(R(row0.a).width)}`;
-    for (const p of pairs) if (p.a) gapSet(p.a, w, p.head);
+    const rem = remPx();
+    for (const p of pairs) if (p.a) { fixW(p.a, MAT_W * rem); fixW(nextGame(p.r), APP_W * rem); gapSet(p.a, w, p.head); }
     gapOn = true;
     geoAt = 0;
     const g = gapGeo(row0);
@@ -1153,6 +1172,12 @@ function sortOff(why) {
 function sortButtonState() {
     const btn = document.querySelector('.' + SORT_CLASS);
     if (!btn) return;
+    if (btn.classList.contains('head')) {
+        const lab = btn.querySelector('.ManagementListHeadingTab_label');
+        if (lab && lab.textContent != tx('Farbe')) lab.textContent = tx('Farbe');
+        headCls(btn.querySelector('.ManagementListHeadingTab_root'), 'toggled', sortOn);
+        return;
+    }
     const t = tx('Farbe') + (sortOn ? ' \u25BC' : '');
     if (btn.textContent != t) btn.textContent = t;
     btn.style.color = sortOn ? '#E05A82' : '#5A5048';
@@ -1174,26 +1199,97 @@ function sortApply(rows, check) {
     }
     return '';
 }
+function sortClick(e) {
+    e.stopPropagation();
+    e.preventDefault();
+    if (sortOn) { sortOff('click'); return; }
+    const rows = [...document.querySelectorAll(ROW_SELECTOR)];
+    const why = rows.length > 1 ? sortApply(rows, true) : 'no rows';
+    if (why) { sortOn = true; sortOff(''); badgeNote(`Colour sort: not possible (${why})`); return; }
+    sortOn = true;
+    sortRows = rowsKey(rows);
+    badgeNote('Colour sort: on');
+    sortButtonState();
+}
+// a state class (hovered, toggled, filtersApplied) on an element and on all
+// of its parts, the way the game's components pass their modifiers down
+function headCls(el, c, on) {
+    if (!el) return;
+    for (const e of [el, ...el.querySelectorAll('*')]) if (e.classList && e.classList.contains(c) != on) { if (on) e.classList.add(c); else e.classList.remove(c); }
+}
+// 16.12. 00:50 (MrPantone: the header rebuilt itself and jumped on every page,
+// label and funnel apart; no hover and no underline like its neighbours): our
+// header is a copy of the game's maturity header (same classes: underline,
+// hover colour, filter button), made once per list header, laid over the gap
+// right of maturity and moved from the header's own boxes, so a new page
+// does not touch it; hover states are set by us, as the game's own tabs do
+function colHeader(lh) {
+    const hp = headPair(lh);
+    if (!hp) return null;
+    let h = [...lh.querySelectorAll('.' + SORT_CLASS + '.head')].find(e => e.parentNode === lh);
+    if (!h) {
+        h = hp.a.cloneNode(true);
+        for (const e of [h, ...h.querySelectorAll('*')]) {
+            if (e.removeAttribute) e.removeAttribute('id');
+            if (e.classList) for (const c of ['toggled', 'hovered', 'hover', 'focused', 'filtersApplied', 'disabled', 'maturityTab']) e.classList.remove(c);
+        }
+        for (const e of h.querySelectorAll('.ManagementListHeadingTab_arrow, .ManagementListHeadingTab_inputIcon, .ManagementListHeadingTab_icon, .ManagementListHeadingTab_tooltip')) e.remove();
+        h.className += ' ' + SORT_CLASS + ' head';
+        h.style.cssText = 'position:absolute;z-index:4;';
+        const tab = h.querySelector('.ManagementListHeadingTab_root');
+        const lab = h.querySelector('.ManagementListHeadingTab_label');
+        if (lab) lab.textContent = tx('Farbe');
+        if (tab) {
+            tab.addEventListener('mouseenter', () => headCls(tab, 'hovered', true));
+            tab.addEventListener('mouseleave', () => headCls(tab, 'hovered', false));
+            tab.addEventListener('click', sortClick);
+        }
+        const fb = [...h.children].find(e => e !== tab && !(tab && tab.contains(e)));
+        if (fb) {
+            fb.classList.add('fun');
+            fb.addEventListener('mouseenter', () => headCls(fb, 'hover', true));
+            fb.addEventListener('mouseleave', () => headCls(fb, 'hover', false));
+            fb.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); filt.open = !filt.open; filt.page = rowsKey([...document.querySelectorAll(ROW_SELECTOR)]); filtPop(fb); });
+        }
+        lh.appendChild(h);
+        badgeNote('Colour header: made from the maturity header');
+    }
+    const ref = h.offsetParent || lh, rr = ref.getBoundingClientRect(), mr = hp.a.getBoundingClientRect();
+    const w = INT_W * remPx();
+    const set = (k, v) => { if (h.style[k] != v) h.style[k] = v; };
+    set('left', `${f2(mr.right - rr.left - (ref.clientLeft || 0))}px`);
+    set('top', `${f2(mr.top - rr.top - (ref.clientTop || 0))}px`);
+    set('width', `${f2(w)}px`);
+    set('height', `${f2(mr.height)}px`);
+    set('opacity', labelWait ? '0' : '1');
+    return h;
+}
 function colourSort() {
     const lh = listHead();
+    if (gapOn && lh) {
+        const h = colHeader(lh);
+        for (const o of document.querySelectorAll('.' + SORT_CLASS)) if (o !== h) o.remove();
+        sortButtonState();
+        if (h) {
+            const bar = lh.parentElement;
+            if (bar && !bar._blSort) {
+                bar._blSort = true;
+                bar.addEventListener('click', e => { if (sortOn && !isOurNode(e.target)) sortOff('game column sort'); }, true);
+            }
+        }
+        if (!sortOn) return;
+        const rows = [...document.querySelectorAll(ROW_SELECTOR)];
+        if (!rows.length || rowsKey(rows) != sortRows) { sortOff('new page or filter'); return; }
+        if (sortApply(rows, false)) sortOff('rows rebuilt');
+        return;
+    }
     const geo = (badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle) ? colGeometry() : null;
     const head = geo ? lh : document.querySelector('.ratingsTab');
     if (head && !head.querySelector('.' + SORT_CLASS)) {
         const btn = document.createElement('div');
         btn.className = SORT_CLASS;
         btn.style.cssText = 'display:inline-block;margin:0px;padding:0px 2px;font-size:13px;font-weight:bold;line-height:15px;white-space:nowrap;cursor:pointer;';
-        btn.addEventListener('click', e => {
-            e.stopPropagation();
-            e.preventDefault();
-            if (sortOn) { sortOff('click'); return; }
-            const rows = [...document.querySelectorAll(ROW_SELECTOR)];
-            const why = rows.length > 1 ? sortApply(rows, true) : 'no rows';
-            if (why) { sortOn = true; sortOff(''); badgeNote(`Colour sort: not possible (${why})`); return; }
-            sortOn = true;
-            sortRows = rowsKey(rows);
-            badgeNote('Colour sort: on');
-            sortButtonState();
-        });
+        btn.addEventListener('click', sortClick);
         if (geo) btn.style.position = 'absolute';
         else btn.style.position = 'relative';
         btn.style.zIndex = '4';
@@ -1332,11 +1428,21 @@ function filtPop(btn) {
     text(b, '×', false, () => { filt.open = false; filtPop(btn); });
 }
 function filtState(btn) {
+    if (btn.classList.contains('fun') && !btn.classList.contains(FILT_CLASS)) { headCls(btn, 'filtersApplied', filt.sel.size > 0 && !filtNone); return; }
     const c = filt.sel.size ? (filtNone ? '#D08A2B' : '#E05A82') : '#5A5048';
     const p = btn.querySelector('polygon');
     if (p && p.getAttribute('fill') != c) p.setAttribute('fill', c);
 }
 function colourFilter() {
+    const head = document.querySelector('.' + SORT_CLASS + '.head');
+    const hfb = head && head.querySelector('.fun');
+    if (hfb) {
+        for (const o of document.querySelectorAll('.' + FILT_CLASS + '.fun')) o.remove();
+        filtRows();
+        filtState(hfb);
+        if (filt.open) filtPop(hfb);
+        return;
+    }
     const label = document.querySelector('.' + SORT_CLASS);
     let btn = document.querySelector('.' + FILT_CLASS + '.fun');
     if (!label || !label.parentNode) { if (btn) btn.remove(); filt.open = false; filtPop(null); filtRows(); return; }
