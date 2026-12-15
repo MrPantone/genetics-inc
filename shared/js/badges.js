@@ -467,11 +467,11 @@ function rowSpan(row, geo) {
 // the figure of k chips in a w x h cell: chip size d, top-left of each chip,
 // box size; 1 centred, 2 side by side, 3 a triangle, 4 a square, 5+ a circle
 export function chipFigure(k, w, h) {
-    // 16.12. 00:12 (MrPantone: still small): one 36 px, two 31 px side by
+    // 16.12. 00:12 (MrPantone: still small): one and two 31 px (00:34: one as large as two), side by
     // side, three and four overlap (each up to 28 px), 5+ up to 24 px
     const at = [];
     let d;
-    if (k <= 1) { d = Math.min(36, w, h); at.push([0, 0]); return { d, w: d, h: d, at }; }
+    if (k <= 1) { d = Math.min(31, w, h); at.push([0, 0]); return { d, w: d, h: d, at }; }
     if (k == 2) {
         d = Math.min(31, h, (w - 2) / 2);
         at.push([0, 0], [d + 2, 0]);
@@ -1216,17 +1216,35 @@ function colourSort() {
 // colour are dimmed (opacity, no row is moved or hidden, so a click or a
 // purchase still hits the animal under the pointer). The choice is kept per
 // species while paging.
-const filt = { sel: new Set(), mode: 'any', open: false };
+const filt = { sel: new Set(), mode: 'any', open: false, page: '' };
 const rowCol = row => { const b = row.querySelector('.' + BADGE_CLASS); return b && b._colour; };
 function filtMatch(c) {
     if (!c || !c.me || c.me.unknown) return false;
     const ok = n => filt.sel.has(c.species + '|' + n);
     return (filt.mode != 'carries' && c.me.shows.some(ok)) || (filt.mode != 'shows' && c.me.carries.some(ok));
 }
+// 16.12. 00:34 (MrPantone's screenshot: dimmed rows showed ghost copies of
+// their parts): the engine draws opacity on a whole row badly, so a dimmed
+// row gets a cream veil of ours over it instead (no pointer events)
+// rows whose colours are not known yet are never veiled; no match on the
+// page: nothing veiled, the funnel turns orange
+let filtNone = false;
 function filtRows() {
-    for (const row of document.querySelectorAll(ROW_SELECTOR)) {
-        const el = outerOf(row), v = filt.sel.size && !filtMatch(rowCol(row)) ? '0.25' : '';
-        if (el.style.opacity != v) el.style.opacity = v;
+    const rows = [...document.querySelectorAll(ROW_SELECTOR)];
+    const known = rows.filter(r => { const c = rowCol(r); return c && c.me && !c.me.unknown; });
+    filtNone = !!filt.sel.size && known.length > 0 && !known.some(r => filtMatch(rowCol(r)));
+    for (const row of rows) {
+        const li = row.querySelector('.MarketAnimalListItem_listRoot') || row;
+        let veil = [...li.children].find(e => e.classList && e.classList.contains(FILT_CLASS));
+        const c = rowCol(row);
+        const want = filt.sel.size && !filtNone && c && c.me && !c.me.unknown && !filtMatch(c);
+        if (!want) { if (veil) veil.remove(); continue; }
+        if (veil) continue;
+        if (window.getComputedStyle(li).position == 'static') li.style.position = 'relative';
+        veil = document.createElement('div');
+        veil.className = FILT_CLASS + ' veil';
+        veil.style.cssText = 'position:absolute;left:0px;top:0px;width:100%;height:100%;z-index:20;pointer-events:none;background-color:rgba(251,243,228,0.72);border-radius:12px;';
+        li.appendChild(veil);
     }
 }
 function filtSay() {
@@ -1243,7 +1261,13 @@ function filtPop(btn) {
     }
     for (const k of filt.sel) if (!seen.has(k)) { const [sp, n] = k.split('|'); seen.set(k, [sp, Number(n), chipColour(sp, Number(n), '')[0]]); }
     const key = JSON.stringify([[...seen.keys()], [...filt.sel], filt.mode]);
+    if (filt.page != rowsKey([...document.querySelectorAll(ROW_SELECTOR)])) {
+        // 16.12. 00:34 (MrPantone: paging with the list open): a new page closes it
+        if (pop) { filt.open = false; for (const o of document.querySelectorAll('.' + FILT_CLASS + '.pop')) o.remove(); return; }
+        filt.page = rowsKey([...document.querySelectorAll(ROW_SELECTOR)]);
+    }
     if (!pop) {
+        for (const o of document.querySelectorAll('.' + FILT_CLASS + '.pop')) o.remove();
         pop = document.createElement('div');
         pop.className = FILT_CLASS + ' pop';
         pop.style.cssText = 'position:absolute;z-index:60;background-color:#FBF3E4;border:2px solid #C9B79C;border-radius:8px;padding:6px;display:flex;flex-direction:column;';
@@ -1294,7 +1318,7 @@ function filtPop(btn) {
     text(b, '×', false, () => { filt.open = false; filtPop(btn); });
 }
 function filtState(btn) {
-    const c = filt.sel.size ? '#E05A82' : '#5A5048';
+    const c = filt.sel.size ? (filtNone ? '#D08A2B' : '#E05A82') : '#5A5048';
     const p = btn.querySelector('polygon');
     if (p && p.getAttribute('fill') != c) p.setAttribute('fill', c);
 }
@@ -1308,15 +1332,15 @@ function colourFilter() {
         btn.className = FILT_CLASS + ' fun';
         btn.style.cssText = 'position:absolute;z-index:4;width:14px;height:14px;cursor:pointer;';
         btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14"><polygon points="1,2 13,2 8.5,7.5 8.5,12.5 5.5,11 5.5,7.5" fill="#5A5048"/></svg>';
-        btn.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); filt.open = !filt.open; filtPop(btn); });
+        btn.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); filt.open = !filt.open; filt.page = rowsKey([...document.querySelectorAll(ROW_SELECTOR)]); filtPop(btn); });
         label.parentNode.appendChild(btn);
     }
     const left = `${f2(label.offsetLeft + label.offsetWidth + 3)}px`, top = `${f2(label.offsetTop + 1)}px`;
     if (btn.style.left != left) btn.style.left = left;
     if (btn.style.top != top) btn.style.top = top;
     if (btn.style.opacity != label.style.opacity) btn.style.opacity = label.style.opacity;
-    filtState(btn);
     filtRows();
+    filtState(btn);
     if (filt.open) filtPop(btn);
 }
 
