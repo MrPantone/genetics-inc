@@ -271,14 +271,8 @@ function youngLayer(cls, sp, young, ghost) {
 // ---- chips behind the partner's name in the breeding badge (12.6 px):
 // shows = black ring with the colour; carries = the same with a light core
 function partnerChip(col, shown, n) {
-    const d = disc(12.6, INK), i = disc(10.8, col);
-    if (!shown) {
-        const k = disc(8.4, INK), c = disc(6.8, CREAM);
-        chipNumber(c, n, CREAM, 6.5);
-        k.appendChild(c);
-        i.appendChild(k);
-    }
-    else chipNumber(i, n, col, 8);
+    const d = disc(12.6, INK), i = shown ? disc(10.8, col) : halfDisc(10.8, col);
+    chipNumber(i, n, col, 8, shown ? 0 : 0.28 * 6.3);
     d.appendChild(i);
     return d;
 }
@@ -288,23 +282,32 @@ function partnerChip(col, shown, n) {
 // 15.12. (MrPantone: white, cream and beige are not always told apart): the
 // switch number in every chip; carried colours keep a wider light core for it
 const CHIP_D = 17;
-function chipNumber(box, n, bg, size) {
+// 15.12. (MrPantone: carrier numbers too small): carried colours are half
+// chips, left half the colour, right half grey-brown (#857A6C, so a white
+// carrier never looks like a full white chip); the number as large as on a
+// full chip, dark with a light halo so it reads over both halves
+const HALF = '#857A6C';
+function chipNumber(box, n, bg, size, halo) {
     if (!(n > 0)) return;
     const t = document.createElement('div');
     t.style.cssText = `font-size:${f2(size)}px;font-weight:bold;line-height:${f2(size)}px;white-space:nowrap;`;
-    t.style.color = lumOf(bg) > 0.55 ? '#2B2B2B' : '#FFFFFF';
+    if (halo) {
+        const h = f2(halo);
+        t.style.color = '#2B2B2B';
+        t.style.textShadow = `${h}px 0 0 ${CREAM}, -${h}px 0 0 ${CREAM}, 0 ${h}px 0 ${CREAM}, 0 -${h}px 0 ${CREAM}`;
+    }
+    else t.style.color = lumOf(bg) > 0.55 ? '#2B2B2B' : '#FFFFFF';
     t.textContent = String(n);
     box.appendChild(t);
 }
+function halfDisc(size, col) {
+    const d = disc(size, HALF);
+    d.style.backgroundImage = `linear-gradient(to right, ${col} 50%, ${HALF} 50%)`;
+    return d;
+}
 function ownChip(d, col, shown, n) {
-    const o = disc(d, '#2B2B2B'), i = disc(d - 2, col);
-    if (!shown) {
-        const k = disc(d * 0.62, '#2B2B2B'), c = disc(d * 0.62 - 2, CREAM);
-        chipNumber(c, n, CREAM, d * 0.5);
-        k.appendChild(c);
-        i.appendChild(k);
-    }
-    else chipNumber(i, n, col, d * 0.6);
+    const o = disc(d, '#2B2B2B'), i = shown ? disc(d - 2, col) : halfDisc(d - 2, col);
+    chipNumber(i, n, col, d * 0.6, shown ? 0 : 0.28 * d / 2);
     o.appendChild(i);
     return o;
 }
