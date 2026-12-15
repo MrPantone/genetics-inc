@@ -204,7 +204,11 @@ function textCounts(k, t) {
 function textVerdict(k, t) {
     const e = textCounts(k, t);
     if (!e || !(e.aa + e.plain)) return null;
-    return e.aa > e.plain;
+    // 15.12. 18:25 (MrPantone: plain Thomson's gazelles with a full chip 1):
+    // every animal with a real colour text has AA somewhere; a text also seen
+    // on animals without AA is the plain coat, however many plain ones
+    // happen to be AA at a listed position (gazelles: 1 in 6 at switch 1)
+    return e.aa > 0 && e.plain * 10 <= e.aa;
 }
 // the position most offers with this text show (0 = unknown)
 function textPosition(k, t) {

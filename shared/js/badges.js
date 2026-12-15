@@ -127,7 +127,9 @@ function colourList(sp, x) {
     if (!x || x.unknown && !x.vis) return [];
     if (!x.shows.length && !x.carries.length) return x.vis ? [[chipColour(sp, 0, x.vis)[0], true, 0]] : [];
     const by = a => a.slice().sort((p, q) => p - q);
-    return by(x.shows).map(n => [chipColour(sp, n, x.vis)[0], true, n]).concat(by(x.carries).map(n => [chipColour(sp, n, '')[0], false, n]));
+    // 15.12. 18:26 (MrPantone's springbok: shows 1 and 6): the lowest AA is the
+    // colour seen, a higher AA is hidden behind it: drawn faded (4th = true)
+    return by(x.shows).map((n, i) => [chipColour(sp, n, i ? '' : x.vis)[0], true, n, i > 0]).concat(by(x.carries).map(n => [chipColour(sp, n, '')[0], false, n]));
 }
 
 // ---- the ring: 24 fixed slots (1, 2, 3, 4 and 6 colours share them evenly;
@@ -280,10 +282,24 @@ function partnerChip(col, shown, n) {
 // ---- 15.12. 18:00 the colour column: one box in the game's ratings cell,
 // built again only when its content changed, put back when the game's
 // re-render (live offers: every second) dropped it
+// 15.12. 18:27 (MrPantone: no colour column in storage): market and storage
+// may both be in the page, one hidden; only the visible list counts
+const shown = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+const visRows = () => [...document.querySelectorAll(ROW_SELECTOR)].filter(shown);
+function listHead() {
+    const hs = [...document.querySelectorAll('.ManagementListHeadingContainer_root')].filter(shown);
+    if (hs.length < 2) return hs[0] || null;
+    const r0 = visRows()[0];
+    if (!r0) return hs[0];
+    const top = r0.getBoundingClientRect().top;
+    let best = hs[0], bd = 1e9;
+    for (const h of hs) { const d = top - h.getBoundingClientRect().bottom; if (d >= -2 && d < bd) { bd = d; best = h; } }
+    return best;
+}
 const pageName = () => (onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : 'andere Seite'));
 // the header cells of the list, left to right: [{ el, l, r, name }]
 function headerCells() {
-    const head = document.querySelector('.ManagementListHeadingContainer_root');
+    const head = listHead();
     if (!head) return [];
     const all = [...head.querySelectorAll('[class*="_tab"]')].filter(e => !isOurNode(e));
     const top = all.filter(e => !all.some(o => o !== e && o.contains(e)));
@@ -335,15 +351,15 @@ const COL_D = 20, COL_YH = 24;
 // the sum stays and both stay aligned. Checked once per page against the header; on any miss
 // everything is taken back and the overlay is used.
 let intOn = false, intTried = '', intWhy = '';
-const INT_W = 3.5;
+const INT_W = 4.2;   // 18:26 (MrPantone: springboks with 4 colours were cramped)
 function remPx() { return parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 18; }
 function nextGame(e) { let n = e && e.nextElementSibling; while (n && isOurNode(n)) n = n.nextElementSibling; return n; }
 function intPairs() {
-    const head = document.querySelector('.ManagementListHeadingContainer_root');
+    const head = listHead();
     const out = [];
     const ht = head && [...head.querySelectorAll('[class*="_tab"]')].find(e => /\bratingsTab\b/.test(e.className) && !isOurNode(e));
     if (ht) out.push({ r: ht, a: prevGame(ht), head: true });
-    document.querySelectorAll(ROW_SELECTOR).forEach(row => {
+    visRows().forEach(row => {
         const r = row.querySelector('.MarketAnimalListItem_container.ratings');
         if (r) out.push({ r, a: prevGame(r), head: false });
     });
@@ -380,7 +396,7 @@ function colIntegrate() {
     if (intTried == page && !intOn) return;   // failed on this page: overlay
     const pairs = intPairs();
     const hp = pairs.find(p => p.head);
-    if (!hp || pairs.length < 2) return;
+    if (!hp || pairs.length < 2) { badgeNote(`Farbspalte: noch nicht (${page}: ${hp ? 'keine Zeilen' : 'keine Kopfzeile'})`); return; }
     if (!hp.a || pairs.some(p => !p.a)) { intTried = page; colRevert('keine Reife-Spalte vor dem Rating'); return; }
     const w = INT_W * remPx();
     if (intOn && intTried == page) {
@@ -432,7 +448,7 @@ function paintColumn(row, geo, sp, cols, young) {
     // size 20, overlapping down to 40 % of it; more than 4 that still do not
     // fit: the first 3 and "+N"; else smaller down to 14
     let d = COL_D, list = cols, more = 0;
-    const need = (k, dd) => dd + (k - 1) * dd * 0.4;
+    const need = (k, dd) => dd + (k - 1) * dd * 0.4;   // tightest: 60 % overlap
     if (need(list.length, d) > span.w && list.length > 4) { more = list.length - 3; list = list.slice(0, 3); }
     const k = list.length + (more ? 1 : 0);
     while (d > 14 && need(k, d) > span.w) d -= 1;
@@ -446,8 +462,9 @@ function paintColumn(row, geo, sp, cols, young) {
     if (box.dataset.k != key) {
         box.dataset.k = key;
         box.textContent = '';
-        list.forEach(([col, shown, n], i) => {
+        list.forEach(([col, shown, n, hid], i) => {
             const ch = ownChip(d, col, shown, n);
+            if (hid) ch.style.opacity = '0.55';
             if (i) ch.style.marginLeft = `${f2(step - d)}px`;
             box.appendChild(ch);
         });
@@ -601,7 +618,10 @@ function sideText(sp, x) {
     if (!x || x.unknown && !x.vis) return '?';
     const w = ns => ns.slice().sort((p, q) => p - q).map(n => `${n} ${colourWord(sp, n, x.vis)}`).join(', ');
     const parts = [];
-    if (x.shows.length) parts.push(`${tx('zeigt')} ${w(x.shows)}`);
+    if (x.shows.length) {
+        const sh = x.shows.slice().sort((p, q) => p - q);
+        parts.push(`${tx('zeigt')} ${w(sh.slice(0, 1))}` + (sh.length > 1 ? `, ${w(sh.slice(1))} ${tx('verdeckt')}` : ''));
+    }
     else if (x.vis) parts.push(`${tx('zeigt')} ${colourWord(sp, 0, x.vis)}`);
     if (x.carries.length) parts.push(`${tx('trägt')} ${w(x.carries)}`);
     return parts.join(` ${tx('und')} `) || tx('ohne Farbe');
@@ -635,7 +655,7 @@ function paintColour(row, badge, on) {
     else {
         { const n = ourChild(row, COL_CLASS); if (n) n.remove(); }
     const p = portraitOf(row);
-    const sp = c.species, cols = colourList(sp, c.me), young = c.young || [];
+    const sp = c.species, cols = colourList(sp, c.me), young = [];   // 18:27: the young only in the breeding badge
     const style = badgeOpts.colourStyle == 'ring' ? 'ring' : 'chips';   // 'column' without its cell: chips
     let ring = ourChild(row, RING_CLASS), back = ourChild(row, YOUNG_BACK_CLASS), front = ourChild(row, YOUNG_CLASS);
     if (!cols.length && ring) { ring.remove(); ring = null; }
@@ -966,8 +986,8 @@ export function decorate(listings, pick = badgeFor) {
         badge._colour = b.colour || null;
         // 15.12. (MrPantone: warthogs with a full chip although the game shows no
         // morph): note every such row once, with what the game sent
-        if (b.colour && b.colour.me && b.colour.me.shows.length && (!b.colour.me.vis || l.morph === undefined))
-            badgeNote(`Farbe: Gen sagt zeigt, Spiel zeigt nichts | ${l.name || '?'} | zeigt ${b.colour.me.shows.join(',')} traegt ${b.colour.me.carries.join(',') || '-'} | vis=${b.colour.me.vis || '-'} | morph=${l.morph === undefined ? 'unbekannt' : JSON.stringify(l.morph)}`);
+        if (b.colour && b.colour.me && b.colour.me.shows.length && (!b.colour.me.vis || l.morph === undefined || !/_ColourMorph\d/i.test(String(l.morph))))
+            badgeNote(`Farbe: ${b.colour.me.vis ? 'zeigt nach Text' : 'Gen sagt zeigt, Spiel zeigt nichts'} | ${l.species || '?'} ${l.name || '?'} | zeigt ${b.colour.me.shows.join(',')} traegt ${b.colour.me.carries.join(',') || '-'} | vis=${b.colour.me.vis || '-'} | morph=${l.morph === undefined ? 'unbekannt' : JSON.stringify(l.morph)}`);
         const tk = b.text + '|' + (b.split == null ? -1 : b.split);
         if (badge.dataset.t != tk) { badge.dataset.t = tk; fill(badge, b.text, b.split == null ? -1 : b.split); }
         else if (moved) { badge.textContent = ''; badge._pk = '#'; paintBadge(badge, false); }
@@ -1048,9 +1068,10 @@ function sortApply(rows, check) {
     return '';
 }
 function colourSort() {
-    const hcell = intOn ? document.querySelector('.ManagementListHeadingContainer_root .' + CELL_CLASS) : null;
+    const lh = listHead();
+    const hcell = intOn && lh ? lh.querySelector('.' + CELL_CLASS) : null;
     const geo = hcell ? null : ((badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle) ? colGeometry() : null);
-    const head = hcell || (geo ? document.querySelector('.ManagementListHeadingContainer_root') : document.querySelector('.ratingsTab'));
+    const head = hcell || (geo ? lh : document.querySelector('.ratingsTab'));
     if (head && !head.querySelector('.' + SORT_CLASS)) {
         const btn = document.createElement('div');
         btn.className = SORT_CLASS;
