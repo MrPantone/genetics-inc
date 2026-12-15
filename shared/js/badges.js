@@ -248,15 +248,9 @@ function ringSvg(cols) {
 const YOUNG_H = 17;
 function youngChip(col, ghost, n, h) {
     const q = h / 15;
-    const d = disc(h, ghost ? 'transparent' : CREAM);
-    const i = disc(11.8 * q, ghost ? 'transparent' : col);
-    if (!ghost) {
-        i.style.borderStyle = 'solid';
-        i.style.borderWidth = `${f2(1.2 * q)}px`;
-        i.style.borderColor = '#2B2118';
-        chipNumber(i, n, col, 7.5 * q);
-    }
-    d.appendChild(i);
+    if (!ghost) return ownChip(h, col, true, n);
+    const d = disc(h, 'transparent');
+    d.appendChild(disc(11.8 * q, 'transparent'));
     return d;
 }
 function youngLayer(cls, sp, young, ghost, h) {
@@ -280,10 +274,7 @@ function youngLayer(cls, sp, young, ghost, h) {
 // ---- chips behind the partner's name in the breeding badge (12.6 px):
 // shows = black ring with the colour; carries = the same with a light core
 function partnerChip(col, shown, n) {
-    const d = disc(14, INK), i = shown ? disc(12.2, col) : halfDisc(12.2, col);
-    chipNumber(i._num || i, n, col, 9, shown ? 0 : 0.28 * 7);
-    d.appendChild(i);
-    return d;
+    return ownChip(15, col, shown, n);
 }
 // ---- 15.12. 18:00 the colour column: one box in the game's ratings cell,
 // built again only when its content changed, put back when the game's
@@ -416,10 +407,27 @@ function halfDisc(size, col) {
     d._num = o;
     return d;
 }
+// 15.12. 18:08 (MrPantone: chips look pixelated): every chip is an inline SVG
+// (the engine draws SVG smoothly, small rounded divs jagged), drawn on a
+// 40-unit grid and scaled down: soft shadow, the colour (carriers: left half
+// colour, right half #857A6C), a dark outline at 70 %, a light highlight at
+// the top left; the number is HTML laid over it
+function chipSvg(col, shown) {
+    const body = shown ? `<circle cx="20" cy="20" r="17" fill="${col}"/>`
+        : `<path d="M20 3A17 17 0 0 0 20 37Z" fill="${col}"/><path d="M20 3A17 17 0 0 1 20 37Z" fill="${HALF}"/>`;
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="100%" height="100%">'
+        + '<circle cx="20" cy="21.6" r="17.6" fill="#000000" fill-opacity="0.22"/>' + body
+        + '<circle cx="20" cy="20" r="17" fill="none" stroke="#2B2B2B" stroke-opacity="0.7" stroke-width="2.6"/>'
+        + '<ellipse cx="14" cy="12.5" rx="7.5" ry="4.6" fill="#FFFFFF" fill-opacity="0.35" transform="rotate(-32 14 12.5)"/></svg>';
+}
 function ownChip(d, col, shown, n) {
-    const o = disc(d, '#2B2B2B'), i = shown ? disc(d - 2, col) : halfDisc(d - 2, col);
-    chipNumber(i._num || i, n, col, d * 0.6, shown ? 0 : 0.28 * d / 2);
-    o.appendChild(i);
+    const o = document.createElement('div');
+    o.style.cssText = `position:relative;flex-shrink:0;width:${f2(d)}px;height:${f2(d)}px;`;
+    o.innerHTML = chipSvg(col, shown);
+    const t = document.createElement('div');
+    t.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(d)}px;height:${f2(d)}px;display:flex;align-items:center;justify-content:center;`;
+    chipNumber(t, n, col, d * 0.58, shown ? 0 : 0.28 * d / 2);
+    o.appendChild(t);
     return o;
 }
 // the breeding badge: one text node, or (partner with colours) the text up
@@ -428,13 +436,16 @@ function paintBadge(badge, on) {
     const t = on && badge.dataset.long ? badge.dataset.long : (badge.dataset.short || '');
     const c = badge._colour, split = Number(badge.dataset.split || -1);
     const chips = c && c.partner && split > 0 && !(on && badge.dataset.long) ? colourList(c.species, c.partner) : [];
-    if (!chips.length) {
+    // 15.12. 18:08 (MrPantone: the young back into the breeding badge): after
+    // the badge's text an arrow and the young's chips with their shares
+    const young = c && c.young && c.young.length && split > 0 && !(on && badge.dataset.long) ? c.young : [];
+    if (!chips.length && !young.length) {
         if (badge._pk) { badge._pk = ''; badge.style.display = 'block'; badge.textContent = ''; }
         if (badge.textContent != t || badge.childNodes.length > 1) badge.textContent = t;
         return;
     }
-    const key = t + '|' + JSON.stringify(chips);
-    if (badge._pk == key && badge.childNodes.length == 3) return;
+    const key = t + '|' + JSON.stringify(chips) + '|' + JSON.stringify(young);
+    if (badge._pk == key && badge.childNodes.length >= 3) return;
     badge._pk = key;
     badge.textContent = '';
     badge.style.display = 'flex';
@@ -448,6 +459,19 @@ function paintBadge(badge, on) {
     badge.appendChild(part(t.slice(0, split)));
     badge.appendChild(box);
     badge.appendChild(part(t.slice(split)));
+    if (young.length) {
+        const yb = document.createElement('div');
+        yb.className = PCHIPS_CLASS;
+        yb.style.cssText = 'display:flex;flex-direction:row;align-items:center;padding:0 0 0 4px;';
+        yb.appendChild(part('\u2192 '));
+        young.forEach((y, i) => {
+            const ch = ownChip(15, chipColour(c.species, y.col, '')[0], true, y.col);
+            ch.style.marginLeft = '2px';
+            yb.appendChild(ch);
+            yb.appendChild(part(` ${y.pct} %${i < young.length - 1 ? ' ' : ''}`));
+        });
+        badge.appendChild(yb);
+    }
 }
 
 // ---- the long text for the hover badge:
@@ -486,7 +510,7 @@ function paintColour(row, badge, on) {
     const geo = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? colGeometry() : null;
     if (geo) {
         for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
-        paintColumn(row, geo, c.species, colourList(c.species, c.me), c.young || []);
+        paintColumn(row, geo, c.species, colourList(c.species, c.me), []);   // young: in the breeding badge
     }
     else {
         { const n = ourChild(row, COL_CLASS); if (n) n.remove(); }
