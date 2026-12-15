@@ -510,54 +510,79 @@ function rowSpan(row, geo) {
     }
     return geo ? { x: geo.x + 6, w: geo.w - 6 } : null;
 }
+// the figure of k chips in a w x h cell: chip size d, top-left of each chip,
+// box size; 1 centred, 2 side by side, 3 a triangle, 4 a square, 5+ a circle
+export function chipFigure(k, w, h) {
+    const D = COL_D, at = [];
+    let d;
+    if (k <= 1) { d = Math.min(D, w, h); at.push([0, 0]); return { d, w: d, h: d, at }; }
+    if (k == 2) {
+        d = Math.min(D, h, (w - 2) / 2);
+        at.push([0, 0], [d + 2, 0]);
+        return { d, w: 2 * d + 2, h: d, at };
+    }
+    if (k == 3) {
+        // the two below overlap the top one a little (rows 0.8 d apart)
+        d = Math.min(D, h / 1.8, (w - 2) / 2);
+        at.push([(d + 2) / 2, 0], [0, d * 0.8], [d + 2, d * 0.8]);
+        return { d, w: 2 * d + 2, h: d * 1.8, at };
+    }
+    if (k == 4) {
+        d = Math.min(D, h / 1.85, w / 1.85);
+        const g = d * 0.85;
+        at.push([0, 0], [g, 0], [0, g], [g, g]);
+        return { d, w: d + g, h: d + g, at };
+    }
+    const S = Math.min(w, h), sn = Math.sin(Math.PI / k);
+    d = Math.min(D, S * sn / (0.85 + sn));
+    const R = (S - d) / 2;
+    for (let i = 0; i < k; i++) {
+        const a = -Math.PI / 2 + 2 * Math.PI * i / k;
+        at.push([R + R * Math.cos(a), R + R * Math.sin(a)]);
+    }
+    return { d, w: S, h: S, at };
+}
 function paintColumn(row, geo, sp, cols, young) {
     let box = ourChild(row, COL_CLASS);
     if (!cols.length) { if (box) box.remove(); return; }
     const cell = intOn ? row.querySelector('.' + CELL_CLASS) : null;
     const span = cell ? { x: 0, w: cell.getBoundingClientRect().width - 4 } : rowSpan(row, geo);
     if (!span) { if (box) box.remove(); return; }
-    // size 20, overlapping down to 40 % of it; more than 4 that still do not
-    // fit: the first 3 and "+N"; else smaller down to 14
-    let d = COL_D, list = cols, more = 0;
-    const need = (k, dd) => dd + (k - 1) * dd * 0.4;   // tightest: 60 % overlap
-    if (need(list.length, d) > span.w && list.length > 4) { more = list.length - 3; list = list.slice(0, 3); }
-    const k = list.length + (more ? 1 : 0);
-    while (d > 14 && need(k, d) > span.w) d -= 1;
-    const step = k > 1 ? Math.max(d * 0.4, Math.min(d + 1, (span.w - d) / (k - 1))) : d;
-    const key = JSON.stringify([list, more, d, Math.round(step * 10)]);
+    // 15.12. 19:22 (MrPantone): the chips as a figure: 1 centred, 2 side by
+    // side, 3 a triangle, 4 a square, 5+ on a circle; smaller (down to 10 px)
+    // where the cell is too small, never clipped
+    const li0 = row.querySelector('.MarketAnimalListItem_listRoot') || row;
+    const H = Math.max(16, Math.min(46, li0.getBoundingClientRect().height * 0.8));
+    const list = cols, fig = chipFigure(list.length, span.w, H);
+    const key = JSON.stringify([list, fig]);
     if (!box) {
         box = document.createElement('div');
         box.className = COL_CLASS;
-        box.style.cssText = 'position:absolute;z-index:4;display:flex;flex-direction:row;align-items:center;pointer-events:none;white-space:nowrap;';
+        box.style.cssText = 'position:absolute;z-index:4;pointer-events:none;';
     }
     if (box.dataset.k != key) {
         box.dataset.k = key;
         box.textContent = '';
+        box.style.width = `${f2(fig.w)}px`;
+        box.style.height = `${f2(fig.h)}px`;
         list.forEach(([col, shown, n, hid], i) => {
-            const ch = ownChip(d, col, shown, n, hid);
-            if (i) ch.style.marginLeft = `${f2(step - d)}px`;
+            const ch = ownChip(fig.d, col, shown, n, hid);
+            ch.style.position = 'absolute';
+            ch.style.left = `${f2(fig.at[i][0])}px`;
+            ch.style.top = `${f2(fig.at[i][1])}px`;
             box.appendChild(ch);
         });
-        if (more) {
-            const m = ownChip(d, '#F3EAE0', true, 0);
-            m.style.marginLeft = `${f2(step - d)}px`;
-            const t = m.lastChild;
-            t.textContent = `+${more}`;
-            t.style.fontSize = `${f2(d * 0.5)}px`;
-            t.style.fontWeight = 'bold';
-            t.style.color = '#2B2B2B';
-            box.appendChild(m);
-        }
     }
+    const d = fig.h;
     if (cell) {
-        if (box.parentNode !== cell) { box.style.position = 'relative'; box.style.left = '0px'; box.style.top = '0px'; cell.appendChild(box); }
+        if (box.parentNode !== cell) { box.style.position = 'relative'; box.style.left = '0px'; box.style.top = '0px'; box.style.marginLeft = 'auto'; box.style.marginRight = 'auto'; box.style.flexShrink = '0'; cell.appendChild(box); }
         return;
     }
     if (box.style.position != 'absolute') box.style.position = 'absolute';
     if (box.parentNode !== row) row.appendChild(box);
     const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
     const li = row.querySelector('.MarketAnimalListItem_listRoot') || row, lr = li.getBoundingClientRect();
-    const left = `${f2(span.x - rr.left - (ref.clientLeft || 0))}px`;
+    const left = `${f2(span.x + Math.max(0, (span.w - fig.w) / 2) - rr.left - (ref.clientLeft || 0))}px`;
     const top = `${f2(lr.top + lr.height / 2 - d / 2 - rr.top - (ref.clientTop || 0))}px`;
     if (box.style.left != left) box.style.left = left;
     if (box.style.top != top) box.style.top = top;
