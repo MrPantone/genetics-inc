@@ -101,7 +101,8 @@ export const HOVER_CLASS = 'BL_colourHover';
 export const PCHIPS_CLASS = 'BL_partnerChips';
 export const COL_CLASS = 'BL_colourColumn';
 export const SORT_CLASS = 'BL_colourSort';
-const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS, COL_CLASS, SORT_CLASS];
+const CELL_CLASS = 'BL_colourCell';
+const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS, COL_CLASS, SORT_CLASS, CELL_CLASS];
 const isOurClass = n => !!(n && n.classList && OUR_CLASSES.some(c => n.classList.contains(c)));
 // 06.12. (MrPantone: the market page froze): our own nodes, for the pages'
 // MutationObservers: badges, ring, young badge, hover badge and everything in
@@ -324,44 +325,157 @@ function colGeometry() {
     return best;
 }
 const COL_D = 20, COL_YH = 24;
+// ---- 15.12. 18:16 (MrPantone: a column of our own inside the table, if it
+// can be done): the game's header tabs and row cells are flex items with the
+// same bases (ratings 3rem, appeal 5.83rem, grow 1). Our cell (fixed 3.5rem)
+// goes right after the ratings cell in the header and in every row, and the
+// appeal cell's basis gives up the same width, so the sum stays and both
+// stay aligned. Checked once per page against the header; on any miss
+// everything is taken back and the overlay is used.
+let intOn = false, intTried = '', intWhy = '';
+const INT_W = 3.5;
+function remPx() { return parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 18; }
+function nextGame(e) { let n = e && e.nextElementSibling; while (n && isOurNode(n)) n = n.nextElementSibling; return n; }
+function intPairs() {
+    const head = document.querySelector('.ManagementListHeadingContainer_root');
+    const out = [];
+    const ht = head && [...head.querySelectorAll('[class*="_tab"]')].find(e => /\bratingsTab\b/.test(e.className) && !isOurNode(e));
+    if (ht) out.push({ r: ht, a: nextGame(ht), head: true });
+    document.querySelectorAll(ROW_SELECTOR).forEach(row => {
+        const r = row.querySelector('.MarketAnimalListItem_container.ratings');
+        if (r) out.push({ r, a: nextGame(r), head: false });
+    });
+    return out;
+}
+function intApply(p, w) {
+    let c = p.r.nextElementSibling;
+    if (!(c && c.classList && c.classList.contains(CELL_CLASS))) {
+        c = [...p.r.parentNode.children].find(e => e.classList && e.classList.contains(CELL_CLASS)) || document.createElement('div');
+        c.className = CELL_CLASS;
+        c.style.cssText = `flex:0 0 ${f2(w)}px;display:flex;flex-direction:row;align-items:center;justify-content:${p.head ? 'flex-start' : 'flex-start'};overflow:hidden;`;
+        p.r.parentNode.insertBefore(c, p.r.nextSibling);
+    }
+    if (p.a && !p.a._blBasis) {
+        const b = parseFloat(window.getComputedStyle(p.a).flexBasis);
+        const base = b > 0 ? b : 5.8333 * remPx();
+        p.a._blBasis = p.a.style.flexBasis || '-';
+        p.a.style.flexBasis = `${f2(Math.max(0, base - w))}px`;
+    }
+}
+function colRevert(why) {
+    for (const c of document.querySelectorAll('.' + CELL_CLASS)) {
+        const box = c.querySelector('.' + COL_CLASS);
+        if (box) box.remove();
+        c.remove();
+    }
+    for (const p of intPairs()) if (p.a && p.a._blBasis) { p.a.style.flexBasis = p.a._blBasis == '-' ? '' : p.a._blBasis; p.a._blBasis = ''; }
+    for (const b of document.querySelectorAll('.' + SORT_CLASS)) b.remove();
+    if (intOn || why) { intOn = false; intWhy = why; badgeNote(`Farbspalte: Overlay (${why})`); }
+}
+function colIntegrate() {
+    if (!(badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle)) return;
+    const page = pageName();
+    if (intTried == page && !intOn) return;   // failed on this page: overlay
+    const pairs = intPairs();
+    const hp = pairs.find(p => p.head);
+    if (!hp || pairs.length < 2) return;
+    if (!hp.a || pairs.some(p => !p.a)) { intTried = page; colRevert('keine Spalte nach der Morph-Spalte'); return; }
+    const w = INT_W * remPx();
+    if (intOn && intTried == page) {
+        for (const p of pairs) intApply(p, w);
+        return;
+    }
+    // first time on this page: measure, apply, check
+    intTried = page;
+    const row0 = pairs.find(p => !p.head);
+    const rowEl = row0.r.parentNode;
+    const before = { dx: row0.r.getBoundingClientRect().left - hp.r.getBoundingClientRect().left, rw: rowEl.getBoundingClientRect().width, hw: hp.r.parentNode.getBoundingClientRect().width };
+    for (const p of pairs) intApply(p, w);
+    const L = e => e.getBoundingClientRect().left;
+    const hc = hp.r.nextElementSibling, rc = row0.r.nextElementSibling;
+    const miss = [];
+    if (Math.abs(rowEl.getBoundingClientRect().width - before.rw) > 2) miss.push('Zeilenbreite');
+    if (Math.abs(hp.r.parentNode.getBoundingClientRect().width - before.hw) > 2) miss.push('Kopfbreite');
+    for (const [h, r, n] of [[hp.r, row0.r, 'Morph'], [hc, rc, 'Farbe'], [hp.a, row0.a, 'Rating']])
+        if (!h || !r || Math.abs(L(r) - L(h) - before.dx) > 2) miss.push(n + ' versetzt');
+    const ow = rc ? rc.getBoundingClientRect().width : 0;
+    if (ow < w - 2) miss.push(`Farbe nur ${Math.round(ow)} px`);
+    if (miss.length) { colRevert(miss.join(', ')); return; }
+    intOn = true;
+    badgeNote(`Farbspalte integriert (${page}, ${Math.round(w)} px)`);
+}
+// 15.12. 18:14 (MrPantone's market: chips ran into the rating number): per row
+// the free space from the game's morph icon to the rating value's text
+function rowSpan(row, geo) {
+    const cell = row.querySelector('.MarketAnimalListItem_container.ratings');
+    if (cell) {
+        const icon = [...cell.children].filter(e => !isOurNode(e)).map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
+        let next = cell.nextElementSibling;
+        while (next && isOurNode(next)) next = next.nextElementSibling;
+        let tl = null;
+        if (next) {
+            const leaves = [...next.querySelectorAll('*')].filter(e => !e.children.length && /\S/.test(e.textContent || ''));
+            const r = (leaves[0] || next).getBoundingClientRect();
+            tl = r.width > 0 ? r.left : null;
+        }
+        const cr = cell.getBoundingClientRect();
+        const x0 = icon.length ? Math.max(...icon.map(r => r.right)) + 4 : cr.left + cr.width / 2 + 14;
+        const x1 = (tl != null ? tl : cr.right) - 4;
+        if (x1 - x0 >= 14) return { x: x0, w: x1 - x0 };
+    }
+    return geo ? { x: geo.x + 6, w: geo.w - 6 } : null;
+}
 function paintColumn(row, geo, sp, cols, young) {
     let box = ourChild(row, COL_CLASS);
-    if (!cols.length && !young.length) { if (box) box.remove(); return; }
-    const key = JSON.stringify([cols, young]);
+    if (!cols.length) { if (box) box.remove(); return; }
+    const cell = intOn ? row.querySelector('.' + CELL_CLASS) : null;
+    const span = cell ? { x: 0, w: cell.getBoundingClientRect().width - 4 } : rowSpan(row, geo);
+    if (!span) { if (box) box.remove(); return; }
+    // size 20, overlapping down to 40 % of it; more than 4 that still do not
+    // fit: the first 3 and "+N"; else smaller down to 14
+    let d = COL_D, list = cols, more = 0;
+    const need = (k, dd) => dd + (k - 1) * dd * 0.4;
+    if (need(list.length, d) > span.w && list.length > 4) { more = list.length - 3; list = list.slice(0, 3); }
+    const k = list.length + (more ? 1 : 0);
+    while (d > 14 && need(k, d) > span.w) d -= 1;
+    const step = k > 1 ? Math.max(d * 0.4, Math.min(d + 1, (span.w - d) / (k - 1))) : d;
+    const key = JSON.stringify([list, more, d, Math.round(step * 10)]);
     if (!box) {
         box = document.createElement('div');
         box.className = COL_CLASS;
         box.style.cssText = 'position:absolute;z-index:4;display:flex;flex-direction:row;align-items:center;pointer-events:none;white-space:nowrap;';
     }
-    const fit = Number(box.dataset.fit || 0);
-    if (box.dataset.k != key + fit) {
-        box.dataset.k = key + fit;
+    if (box.dataset.k != key) {
+        box.dataset.k = key;
         box.textContent = '';
-        const step = cols.length >= 3 ? COL_D * 0.72 : COL_D + 1;
-        cols.forEach(([col, shown, n], i) => {
-            const ch = ownChip(COL_D, col, shown, n);
-            if (i) ch.style.marginLeft = `${f2(step - COL_D)}px`;
+        list.forEach(([col, shown, n], i) => {
+            const ch = ownChip(d, col, shown, n);
+            if (i) ch.style.marginLeft = `${f2(step - d)}px`;
             box.appendChild(ch);
         });
-        // too wide for the column: the young badge smaller, then left out
-        // (the hover badge names the young anyway)
-        if (young.length && fit < 2) {
-            const y = youngLayer(YOUNG_CLASS + 'Col', sp, young, false, fit ? 17 : COL_YH);
-            y.style.position = 'relative';
-            y.style.backgroundColor = '#CDBBA9';
-            y.style.marginLeft = cols.length ? '4px' : '0px';
-            box.appendChild(y);
+        if (more) {
+            const m = ownChip(d, '#F3EAE0', true, 0);
+            m.style.marginLeft = `${f2(step - d)}px`;
+            const t = m.lastChild;
+            t.textContent = `+${more}`;
+            t.style.fontSize = `${f2(d * 0.5)}px`;
+            t.style.fontWeight = 'bold';
+            t.style.color = '#2B2B2B';
+            box.appendChild(m);
         }
     }
+    if (cell) {
+        if (box.parentNode !== cell) { box.style.position = 'relative'; box.style.left = '0px'; box.style.top = '0px'; cell.appendChild(box); }
+        return;
+    }
+    if (box.style.position != 'absolute') box.style.position = 'absolute';
     if (box.parentNode !== row) row.appendChild(box);
-    // at the column's x, vertically centred on the row's list item
     const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
     const li = row.querySelector('.MarketAnimalListItem_listRoot') || row, lr = li.getBoundingClientRect();
-    const left = `${f2(geo.x + 6 - rr.left - (ref.clientLeft || 0))}px`;
-    const top = `${f2(lr.top + lr.height / 2 - (box.offsetHeight || COL_YH) / 2 - rr.top - (ref.clientTop || 0))}px`;
+    const left = `${f2(span.x - rr.left - (ref.clientLeft || 0))}px`;
+    const top = `${f2(lr.top + lr.height / 2 - d / 2 - rr.top - (ref.clientTop || 0))}px`;
     if (box.style.left != left) box.style.left = left;
     if (box.style.top != top) box.style.top = top;
-    if (fit < 2 && box.offsetWidth > geo.w - 6 && box.offsetWidth > 0) { box.dataset.fit = String(fit + 1); paintColumn(row, geo, sp, cols, young); }
 }
 // ---- 15.12. the animal's own chips (colourStyle 'chips'): ~1.05rem, dark
 // 1 px outline for every colour; shows = filled, carries = donut with a
@@ -412,13 +526,21 @@ function halfDisc(size, col) {
 // 40-unit grid and scaled down: soft shadow, the colour (carriers: left half
 // colour, right half #857A6C), a dark outline at 70 %, a light highlight at
 // the top left; the number is HTML laid over it
+// 15.12. 18:14 (MrPantone's market screenshot: carriers came out as full
+// chips): the engine drew no arc paths, so the left half is a polygon
+const HALF_PTS = (() => { const a = []; for (let i = 0; i <= 24; i++) { const t = Math.PI / 2 + Math.PI * i / 24; a.push(`${(20 + 17 * Math.cos(t)).toFixed(2)},${(20 - 17 * Math.sin(t)).toFixed(2)}`); } return a.join(' '); })();
 function chipSvg(col, shown) {
     const body = shown ? `<circle cx="20" cy="20" r="17" fill="${col}"/>`
-        : `<path d="M20 3A17 17 0 0 0 20 37Z" fill="${col}"/><path d="M20 3A17 17 0 0 1 20 37Z" fill="${HALF}"/>`;
+        : `<circle cx="20" cy="20" r="17" fill="${HALF}"/><polygon points="${HALF_PTS}" fill="${col}"/>`;
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="100%" height="100%">'
         + '<circle cx="20" cy="21.6" r="17.6" fill="#000000" fill-opacity="0.22"/>' + body
         + '<circle cx="20" cy="20" r="17" fill="none" stroke="#2B2B2B" stroke-opacity="0.7" stroke-width="2.6"/>'
         + '<ellipse cx="14" cy="12.5" rx="7.5" ry="4.6" fill="#FFFFFF" fill-opacity="0.35" transform="rotate(-32 14 12.5)"/></svg>';
+}
+function mixHex(a, b) {
+    const h = x => { const m = String(x).match(/^#?([0-9a-f]{6})$/i); return m ? [0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16)) : [128, 128, 128]; };
+    const p = h(a), q = h(b);
+    return '#' + p.map((v, i) => Math.round((v + q[i]) / 2).toString(16).padStart(2, '0')).join('');
 }
 function ownChip(d, col, shown, n) {
     const o = document.createElement('div');
@@ -426,7 +548,7 @@ function ownChip(d, col, shown, n) {
     o.innerHTML = chipSvg(col, shown);
     const t = document.createElement('div');
     t.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(d)}px;height:${f2(d)}px;display:flex;align-items:center;justify-content:center;`;
-    chipNumber(t, n, col, d * 0.58, shown ? 0 : 0.28 * d / 2);
+    chipNumber(t, n, shown ? col : mixHex(col, HALF), d * 0.58, 0);
     o.appendChild(t);
     return o;
 }
@@ -507,7 +629,7 @@ function paintColour(row, badge, on) {
     // another): an overlay column, no cell in the game's layout: our box sits
     // in the row at the x of the widest free gap between the game's header
     // cells; the game's own cells stay untouched
-    const geo = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? colGeometry() : null;
+    const geo = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? (intOn ? { x: 0, w: 0 } : colGeometry()) : null;
     if (geo) {
         for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
         paintColumn(row, geo, c.species, colourList(c.species, c.me), []);   // young: in the breeding badge
@@ -800,6 +922,7 @@ function badgeError(e, l) {
 export function decorate(listings, pick = badgeFor) {
     if (!listings.length) return;
     ensureStyle();
+    try { colIntegrate(); } catch (e) { badgeError(e, null); colRevert('Fehler ' + String((e && e.message) || e)); }
     // longest names first, so "Ali" does not match the row of "Alina"
     const byName = listings.filter(x => x.name).sort((a, b) => b.name.length - a.name.length);
     const taken = new Set();
@@ -907,7 +1030,7 @@ function sortButtonState() {
     if (!btn) return;
     const t = tx('Farbe') + (sortOn ? ' \u25BC' : '');
     if (btn.textContent != t) btn.textContent = t;
-    btn.style.backgroundColor = sortOn ? '#E77B98' : '#857A6C';
+    btn.style.color = sortOn ? '#E05A82' : '#5A5048';
 }
 function sortApply(rows, check) {
     const outs = rows.map(outerOf);
@@ -927,13 +1050,13 @@ function sortApply(rows, check) {
     return '';
 }
 function colourSort() {
-    const geo = (badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle) ? colGeometry() : null;
-    const head = geo ? document.querySelector('.ManagementListHeadingContainer_root') : document.querySelector('.ratingsTab');
+    const hcell = intOn ? document.querySelector('.ManagementListHeadingContainer_root .' + CELL_CLASS) : null;
+    const geo = hcell ? null : ((badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle) ? colGeometry() : null);
+    const head = hcell || (geo ? document.querySelector('.ManagementListHeadingContainer_root') : document.querySelector('.ratingsTab'));
     if (head && !head.querySelector('.' + SORT_CLASS)) {
         const btn = document.createElement('div');
         btn.className = SORT_CLASS;
-        btn.style.cssText = 'display:inline-block;margin:0 0 0 6px;padding:0 6px;border-radius:7px;font-size:11px;font-weight:bold;line-height:15px;white-space:nowrap;cursor:pointer;';
-        btn.style.color = '#FFFFFF';
+        btn.style.cssText = 'display:inline-block;margin:0px;padding:0px 2px;font-size:13px;font-weight:bold;line-height:15px;white-space:nowrap;cursor:pointer;';
         btn.addEventListener('click', e => {
             e.stopPropagation();
             e.preventDefault();
@@ -947,6 +1070,7 @@ function colourSort() {
             sortButtonState();
         });
         if (geo) btn.style.position = 'absolute';
+        else btn.style.position = 'relative';
         btn.style.zIndex = '4';
         head.appendChild(btn);
         // another header (the game's own sort) ends ours
@@ -956,6 +1080,8 @@ function colourSort() {
             bar.addEventListener('click', e => { if (sortOn && !isOurNode(e.target)) sortOff('Spalten-Sortierung'); }, true);
         }
     }
+    // 15.12. 18:14 (MrPantone: "Colour" twice): only the label in this header
+    for (const o of document.querySelectorAll('.' + SORT_CLASS)) if (!head || o.parentNode !== head) { o.remove(); badgeNote('Farbe-Kopf: zweites Exemplar entfernt'); }
     sortButtonState();
     const btn = head && head.querySelector('.' + SORT_CLASS);
     if (btn && geo) {
