@@ -521,9 +521,11 @@ function paintColumn(row, geo, sp, cols, young) {
         box.textContent = '';
         box.style.width = `${f2(fig.w)}px`;
         box.style.height = `${f2(fig.h)}px`;
-        // 16.12. 00:35 (MrPantone): the lower the switch, the higher on top:
-        // drawn from the highest switch down, each keeping its place
-        list.map((c, i) => [c, i]).sort((a, b) => (b[0][2] || 0) - (a[0][2] || 0)).forEach(([[col, shown, n, hid], i]) => {
+        // 16.12. 00:35 (MrPantone): the lower the switch, the higher on top;
+        // 00:45: the lowest shown switch in front of all, then the other
+        // shown ones, then the carried ones (the list's order), each keeping
+        // its place: drawn from the list's end
+        list.map((c, i) => [c, i]).reverse().forEach(([[col, shown, n, hid], i]) => {
             const ch = ownChip(fig.d, col, shown, n, hid);
             ch.style.position = 'absolute';
             ch.style.left = `${f2(fig.at[i][0])}px`;
