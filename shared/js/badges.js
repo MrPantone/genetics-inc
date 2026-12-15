@@ -521,7 +521,9 @@ function paintColumn(row, geo, sp, cols, young) {
         box.textContent = '';
         box.style.width = `${f2(fig.w)}px`;
         box.style.height = `${f2(fig.h)}px`;
-        list.forEach(([col, shown, n, hid], i) => {
+        // 16.12. 00:35 (MrPantone): the lower the switch, the higher on top:
+        // drawn from the highest switch down, each keeping its place
+        list.map((c, i) => [c, i]).sort((a, b) => (b[0][2] || 0) - (a[0][2] || 0)).forEach(([[col, shown, n, hid], i]) => {
             const ch = ownChip(fig.d, col, shown, n, hid);
             ch.style.position = 'absolute';
             ch.style.left = `${f2(fig.at[i][0])}px`;
@@ -612,13 +614,22 @@ const EDGE_PTS = (() => {
     for (let i = 16; i >= 0; i--) { const t = (205 + 130 * i / 16) * Math.PI / 180; a.push(`${(20 + 15.2 * Math.cos(t)).toFixed(2)},${(21.9 + 15.2 * Math.sin(t)).toFixed(2)}`); }
     return a.join(' ');
 })();
+// 16.12. 00:35 (MrPantone: overlapping chips must not shine through each
+// other): a carrier's lighter disc and faded number are solid mixed colours
+const CHIP_BG = '#FBF3E4';
+function mixTo(a, b, t) {
+    const h = x => { const m = String(x).match(/^#?([0-9a-f]{6})$/i); return m ? [0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16)) : [128, 128, 128]; };
+    const p = h(a), q = h(b);
+    return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
 function chipSvg(col, shown, hid) {
+    if (!shown) col = mixTo(col, CHIP_BG, 0.25);
     const L = lumOf(col);
     const dash = shown && hid ? `<circle cx="20" cy="20" r="17.3" fill="none" stroke="${L < 0.35 ? '#F4F1EA' : '#2B2B2B'}" stroke-dasharray="18 9.2" stroke-width="2.6"/>` : '';
     const fine = L > 0.7 && !dash ? '<circle cx="20" cy="20" r="17.7" fill="none" stroke="#8A8580" stroke-width="1.2"/>' : '';
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="100%" height="100%">'
         + (shown ? '<circle cx="20" cy="21" r="19.2" fill="#000000" fill-opacity="0.18"/><circle cx="20" cy="20.5" r="18.8" fill="#000000" fill-opacity="0.22"/>' : '')
-        + `<circle cx="20" cy="20" r="18.3" fill="${col}"${shown ? '' : ' fill-opacity="0.75"'}/>` + fine + dash
+        + `<circle cx="20" cy="20" r="18.3" fill="${col}"/>` + fine + dash
         + `<ellipse cx="14" cy="12.5" rx="7.5" ry="4.6" fill="#FFFFFF" fill-opacity="${shown ? 0.35 : 0.2}" transform="rotate(-32 14 12.5)"/>`
         + `<polygon points="${EDGE_PTS}" fill="#FFFFFF" fill-opacity="${shown ? 0.55 : 0.35}"/></svg>`;
 }
@@ -633,8 +644,9 @@ function ownChip(d, col, shown, n, hid = false) {
     o.innerHTML = chipSvg(col, shown, hid);
     const t = document.createElement('div');
     t.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(d)}px;height:${f2(d)}px;display:flex;align-items:center;justify-content:center;`;
-    chipNumber(t, n, col, d * 0.58, 0);
-    if (!shown) t.style.opacity = '0.6';
+    const fill = shown ? col : mixTo(col, CHIP_BG, 0.25);
+    chipNumber(t, n, fill, d * 0.58, 0);
+    if (!shown && t.lastChild) t.lastChild.style.color = mixTo(lumOf(fill) > 0.55 ? '#2B2B2B' : '#FFFFFF', fill, 0.4);
     o.appendChild(t);
     // 16.12. 00:16 (MrPantone): a hidden colour's number struck through with a
     // diagonal line in the chip's own colour
