@@ -298,12 +298,13 @@ function colGeometry() {
     if (now - geoAt < 100) return geoMemo;
     geoAt = now;
     const cells = headerCells();
-    // 15.12. 18:07 (MrPantone: colour between maturity and the rating): in the
-    // game's morph column (ratingsTab, its icon stays centred in it), right of
-    // that icon up to the next column
+    // 15.12. 18:21 (MrPantone: "there is no morph column"): the column after
+    // maturity is the game's genetic rating (ratingsTab, AppealIndicator with
+    // the GeneticsRank icon); colour goes between maturity and it: the right
+    // part of the maturity column
     const ri = cells.findIndex(c => /ratings/i.test(c.name));
-    if (ri >= 0 && cells[ri + 1]) {
-        const rt = cells[ri], x = rt.l + rt.w / 2 + 14, w = cells[ri + 1].l - x;
+    if (ri > 0) {
+        const mt = cells[ri - 1], x = mt.l + mt.w * 0.5, w = cells[ri].l - x;
         if (w >= 24) {
             geoMemo = { x, w, a: 'Reife', b: 'Rating' };
             badgeNote(`Farbspalte: zwischen Reife und Rating, x=${Math.round(x)}, Breite=${Math.round(w)} (${pageName()})`);
@@ -327,10 +328,11 @@ function colGeometry() {
 const COL_D = 20, COL_YH = 24;
 // ---- 15.12. 18:16 (MrPantone: a column of our own inside the table, if it
 // can be done): the game's header tabs and row cells are flex items with the
-// same bases (ratings 3rem, appeal 5.83rem, grow 1). Our cell (fixed 3.5rem)
-// goes right after the ratings cell in the header and in every row, and the
-// appeal cell's basis gives up the same width, so the sum stays and both
-// stay aligned. Checked once per page against the header; on any miss
+// same bases (maturity 7.11rem, genetic rating 3rem, grow 1). Our cell
+// (fixed 3.5rem) goes between maturity and the genetic rating (18:21: the
+// column after maturity is the rating, not a morph column) in the header and
+// in every row, and the maturity cell's basis gives up the same width, so
+// the sum stays and both stay aligned. Checked once per page against the header; on any miss
 // everything is taken back and the overlay is used.
 let intOn = false, intTried = '', intWhy = '';
 const INT_W = 3.5;
@@ -340,24 +342,24 @@ function intPairs() {
     const head = document.querySelector('.ManagementListHeadingContainer_root');
     const out = [];
     const ht = head && [...head.querySelectorAll('[class*="_tab"]')].find(e => /\bratingsTab\b/.test(e.className) && !isOurNode(e));
-    if (ht) out.push({ r: ht, a: nextGame(ht), head: true });
+    if (ht) out.push({ r: ht, a: prevGame(ht), head: true });
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
         const r = row.querySelector('.MarketAnimalListItem_container.ratings');
-        if (r) out.push({ r, a: nextGame(r), head: false });
+        if (r) out.push({ r, a: prevGame(r), head: false });
     });
     return out;
 }
 function intApply(p, w) {
-    let c = p.r.nextElementSibling;
+    let c = p.r.previousElementSibling;
     if (!(c && c.classList && c.classList.contains(CELL_CLASS))) {
         c = [...p.r.parentNode.children].find(e => e.classList && e.classList.contains(CELL_CLASS)) || document.createElement('div');
         c.className = CELL_CLASS;
         c.style.cssText = `flex:0 0 ${f2(w)}px;display:flex;flex-direction:row;align-items:center;justify-content:${p.head ? 'flex-start' : 'flex-start'};overflow:hidden;`;
-        p.r.parentNode.insertBefore(c, p.r.nextSibling);
+        p.r.parentNode.insertBefore(c, p.r);
     }
     if (p.a && !p.a._blBasis) {
         const b = parseFloat(window.getComputedStyle(p.a).flexBasis);
-        const base = b > 0 ? b : 5.8333 * remPx();
+        const base = b > 0 ? b : 7.1111 * remPx();
         p.a._blBasis = p.a.style.flexBasis || '-';
         p.a.style.flexBasis = `${f2(Math.max(0, base - w))}px`;
     }
@@ -379,7 +381,7 @@ function colIntegrate() {
     const pairs = intPairs();
     const hp = pairs.find(p => p.head);
     if (!hp || pairs.length < 2) return;
-    if (!hp.a || pairs.some(p => !p.a)) { intTried = page; colRevert('keine Spalte nach der Morph-Spalte'); return; }
+    if (!hp.a || pairs.some(p => !p.a)) { intTried = page; colRevert('keine Reife-Spalte vor dem Rating'); return; }
     const w = INT_W * remPx();
     if (intOn && intTried == page) {
         for (const p of pairs) intApply(p, w);
@@ -389,14 +391,14 @@ function colIntegrate() {
     intTried = page;
     const row0 = pairs.find(p => !p.head);
     const rowEl = row0.r.parentNode;
-    const before = { dx: row0.r.getBoundingClientRect().left - hp.r.getBoundingClientRect().left, rw: rowEl.getBoundingClientRect().width, hw: hp.r.parentNode.getBoundingClientRect().width };
+    const before = { dx: row0.a.getBoundingClientRect().left - hp.a.getBoundingClientRect().left, rw: rowEl.getBoundingClientRect().width, hw: hp.r.parentNode.getBoundingClientRect().width };
     for (const p of pairs) intApply(p, w);
     const L = e => e.getBoundingClientRect().left;
-    const hc = hp.r.nextElementSibling, rc = row0.r.nextElementSibling;
+    const hc = hp.r.previousElementSibling, rc = row0.r.previousElementSibling;
     const miss = [];
     if (Math.abs(rowEl.getBoundingClientRect().width - before.rw) > 2) miss.push('Zeilenbreite');
     if (Math.abs(hp.r.parentNode.getBoundingClientRect().width - before.hw) > 2) miss.push('Kopfbreite');
-    for (const [h, r, n] of [[hp.r, row0.r, 'Morph'], [hc, rc, 'Farbe'], [hp.a, row0.a, 'Rating']])
+    for (const [h, r, n] of [[hp.a, row0.a, 'Reife'], [hc, rc, 'Farbe'], [hp.r, row0.r, 'Rating']])
         if (!h || !r || Math.abs(L(r) - L(h) - before.dx) > 2) miss.push(n + ' versetzt');
     const ow = rc ? rc.getBoundingClientRect().width : 0;
     if (ow < w - 2) miss.push(`Farbe nur ${Math.round(ow)} px`);
@@ -405,22 +407,18 @@ function colIntegrate() {
     badgeNote(`Farbspalte integriert (${page}, ${Math.round(w)} px)`);
 }
 // 15.12. 18:14 (MrPantone's market: chips ran into the rating number): per row
-// the free space from the game's morph icon to the rating value's text
+// the free space from the end of the maturity text to the genetic rating icon
+function prevGame(e) { let n = e && e.previousElementSibling; while (n && isOurNode(n)) n = n.previousElementSibling; return n; }
 function rowSpan(row, geo) {
+    // from the end of the maturity text to the genetic rating's icon
     const cell = row.querySelector('.MarketAnimalListItem_container.ratings');
-    if (cell) {
+    const mat = cell && prevGame(cell);
+    if (cell && mat) {
         const icon = [...cell.children].filter(e => !isOurNode(e)).map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
-        let next = cell.nextElementSibling;
-        while (next && isOurNode(next)) next = next.nextElementSibling;
-        let tl = null;
-        if (next) {
-            const leaves = [...next.querySelectorAll('*')].filter(e => !e.children.length && /\S/.test(e.textContent || ''));
-            const r = (leaves[0] || next).getBoundingClientRect();
-            tl = r.width > 0 ? r.left : null;
-        }
-        const cr = cell.getBoundingClientRect();
-        const x0 = icon.length ? Math.max(...icon.map(r => r.right)) + 4 : cr.left + cr.width / 2 + 14;
-        const x1 = (tl != null ? tl : cr.right) - 4;
+        const leaves = [...mat.querySelectorAll('*')].filter(e => !e.children.length && !isOurNode(e)).map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
+        const mr = mat.getBoundingClientRect();
+        const x0 = (leaves.length ? Math.max(...leaves.map(r => r.right)) : mr.left + mr.width / 2) + 6;
+        const x1 = (icon.length ? Math.min(...icon.map(r => r.left)) : cell.getBoundingClientRect().left) - 4;
         if (x1 - x0 >= 14) return { x: x0, w: x1 - x0 };
     }
     return geo ? { x: geo.x + 6, w: geo.w - 6 } : null;
