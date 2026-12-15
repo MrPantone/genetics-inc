@@ -88,7 +88,10 @@ const rowOf = n => {
 function refreshRow(row) {
     const badge = row && row.querySelector('.' + BADGE_CLASS);
     if (!badge) return;
-    const on = row == hoverRow || badge.dataset.sel == '1';
+    // 15.12. 19:08 (MrPantone: the selected row's long line stayed while another
+    // row was hovered): one long line at a time, the hovered row's; the
+    // selected row shows it while no other row is under the mouse
+    const on = row == hoverRow || (badge.dataset.sel == '1' && (!hoverRow || !document.body.contains(hoverRow)));
     paintBadge(badge, on);
     paintColour(row, badge, on);
 }
@@ -863,6 +866,7 @@ function ensureStyle() {
         hoverRow = row;
         refreshRow(old);
         refreshRow(row);
+        document.querySelectorAll('.' + BADGE_CLASS).forEach(b => { if (b.dataset.sel == '1') { const r = rowOf(b); if (r != old && r != row) refreshRow(r); } });
     };
     // the game's UI engine: mouseover is not sure to come, mousemove is
     document.addEventListener('mouseover', onMove, true);
