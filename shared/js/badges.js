@@ -457,30 +457,30 @@ function rowSpan(row, geo) {
 // the figure of k chips in a w x h cell: chip size d, top-left of each chip,
 // box size; 1 centred, 2 side by side, 3 a triangle, 4 a square, 5+ a circle
 export function chipFigure(k, w, h) {
-    // 15.12. 23:55 (MrPantone: could be larger): one 28 px, two 24 px side by
-    // side, three and four overlap more (each up to 24 px), 5+ up to 22 px
+    // 16.12. 00:12 (MrPantone: still small): one 36 px, two 31 px side by
+    // side, three and four overlap (each up to 28 px), 5+ up to 24 px
     const at = [];
     let d;
-    if (k <= 1) { d = Math.min(28, w, h); at.push([0, 0]); return { d, w: d, h: d, at }; }
+    if (k <= 1) { d = Math.min(36, w, h); at.push([0, 0]); return { d, w: d, h: d, at }; }
     if (k == 2) {
-        d = Math.min(24, h, (w - 2) / 2);
+        d = Math.min(31, h, (w - 2) / 2);
         at.push([0, 0], [d + 2, 0]);
         return { d, w: 2 * d + 2, h: d, at };
     }
     if (k == 3) {
         // the two below overlap the top one (rows 0.72 d apart, 0.86 d side by side)
-        d = Math.min(24, h / 1.72, w / 1.86);
+        d = Math.min(28, h / 1.72, w / 1.86);
         at.push([d * 0.43, 0], [0, d * 0.72], [d * 0.86, d * 0.72]);
         return { d, w: d * 1.86, h: d * 1.72, at };
     }
     if (k == 4) {
-        d = Math.min(24, h / 1.72, w / 1.72);
+        d = Math.min(28, h / 1.72, w / 1.72);
         const g = d * 0.72;
         at.push([0, 0], [g, 0], [0, g], [g, g]);
         return { d, w: d + g, h: d + g, at };
     }
     const S = Math.min(w, h), sn = Math.sin(Math.PI / k);
-    d = Math.min(22, S * sn / (0.75 + sn));
+    d = Math.min(24, S * sn / (0.75 + sn));
     const R = (S - d) / 2;
     for (let i = 0; i < k; i++) {
         const a = -Math.PI / 2 + 2 * Math.PI * i / k;
@@ -497,7 +497,7 @@ function paintColumn(row, geo, sp, cols, young) {
     // side, 3 a triangle, 4 a square, 5+ on a circle; smaller (down to 10 px)
     // where the cell is too small, never clipped
     const li0 = row.querySelector('.MarketAnimalListItem_listRoot') || row;
-    const H = Math.max(16, Math.min(56, li0.getBoundingClientRect().height * 0.85));
+    const H = Math.max(16, Math.min(64, li0.getBoundingClientRect().height * 0.85));
     const list = cols, fig = chipFigure(list.length, span.w, H);
     const key = JSON.stringify([list, fig]);
     if (!box) {
