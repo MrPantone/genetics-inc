@@ -646,6 +646,14 @@ const HALF_PTS = (() => { const a = []; for (let i = 0; i <= 24; i++) { const t 
 // shadow, number at 60 % (ownChip). A hidden AA (a lower AA covers it)
 // keeps a dashed outline (4 dashes), light dashes on dark colours. A gloss
 // highlight (an ellipse, no arcs) on every chip, fainter on carriers
+// 15.12. 19:27 (MrPantone chose spot and edge): a thin light crescent along
+// the top edge, as a polygon (the game draws no SVG arcs)
+const EDGE_PTS = (() => {
+    const a = [];
+    for (let i = 0; i <= 16; i++) { const t = (200 + 140 * i / 16) * Math.PI / 180; a.push(`${(20 + 16.9 * Math.cos(t)).toFixed(2)},${(20 + 16.9 * Math.sin(t)).toFixed(2)}`); }
+    for (let i = 16; i >= 0; i--) { const t = (205 + 130 * i / 16) * Math.PI / 180; a.push(`${(20 + 15.2 * Math.cos(t)).toFixed(2)},${(21.9 + 15.2 * Math.sin(t)).toFixed(2)}`); }
+    return a.join(' ');
+})();
 function chipSvg(col, shown, hid) {
     const L = lumOf(col);
     const dash = shown && hid ? `<circle cx="20" cy="20" r="17.3" fill="none" stroke="${L < 0.35 ? '#F4F1EA' : '#2B2B2B'}" stroke-dasharray="18 9.2" stroke-width="2.6"/>` : '';
@@ -653,7 +661,8 @@ function chipSvg(col, shown, hid) {
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="100%" height="100%">'
         + (shown ? '<circle cx="20" cy="21" r="19.2" fill="#000000" fill-opacity="0.18"/><circle cx="20" cy="20.5" r="18.8" fill="#000000" fill-opacity="0.22"/>' : '')
         + `<circle cx="20" cy="20" r="18.3" fill="${col}"${shown ? '' : ' fill-opacity="0.75"'}/>` + fine + dash
-        + `<ellipse cx="14" cy="12.5" rx="7.5" ry="4.6" fill="#FFFFFF" fill-opacity="${shown ? 0.35 : 0.2}" transform="rotate(-32 14 12.5)"/></svg>`;
+        + `<ellipse cx="14" cy="12.5" rx="7.5" ry="4.6" fill="#FFFFFF" fill-opacity="${shown ? 0.35 : 0.2}" transform="rotate(-32 14 12.5)"/>`
+        + `<polygon points="${EDGE_PTS}" fill="#FFFFFF" fill-opacity="${shown ? 0.55 : 0.35}"/></svg>`;
 }
 function mixHex(a, b) {
     const h = x => { const m = String(x).match(/^#?([0-9a-f]{6})$/i); return m ? [0, 2, 4].map(i => parseInt(m[1].substr(i, 2), 16)) : [128, 128, 128]; };
