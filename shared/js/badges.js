@@ -328,7 +328,7 @@ function colGeometry() {
         const mt = cells[ri - 1], x = mt.l + mt.w * 0.5, w = cells[ri].l - x;
         if (w >= 24) {
             geoMemo = { x, w, a: 'Reife', b: 'Rating' };
-            badgeNote(`Farbspalte: zwischen Reife und Rating, x=${Math.round(x)}, Breite=${Math.round(w)} (${pageName()})`);
+            badgeNote(`Colour column: overlay between maturity and rating, x=${Math.round(x)}, width=${Math.round(w)} (${pageName()})`);
             return geoMemo;
         }
     }
@@ -342,8 +342,8 @@ function colGeometry() {
         best = rt ? { x: rt.l + rt.w * 0.55, w: rt.w * 0.45 + (best && best.a == rt.name ? best.w : 0), a: rt.name + ' (rechter Teil)', b: '' } : null;
     }
     geoMemo = best;
-    if (best) badgeNote(`Farbspalte: x=${Math.round(best.x)} Breite=${Math.round(best.w)} (Luecke zwischen ${best.a} und ${best.b || '-'}, ${pageName()})`);
-    else badgeNote(`Farbspalte: keine Kopfzeile gefunden, Fallback Bildecke (${pageName()})`);
+    if (best) badgeNote(`Colour column: overlay x=${Math.round(best.x)} width=${Math.round(best.w)} (gap ${best.a} / ${best.b || '-'}, ${pageName()})`);
+    else badgeNote(`Colour column: no header found, chips at the portrait (${pageName()})`);
     return best;
 }
 const COL_D = 20, COL_YH = 24;
@@ -375,6 +375,7 @@ function headPair(head) {
     return a && rr && a !== rr ? { a, r: rr } : null;
 }
 const domPath = e => { const out = []; for (let n = e, i = 0; n && i < 5; n = n.parentNode, i++) out.push(String(n.className || n.nodeName).split(/\s+/).slice(0, 3).join('.')); return out.join(' < '); };
+const hasClass = (e, c) => !!(e && e.classList && e.classList.contains(c));
 function intPairs() {
     const head = listHead();
     const out = [];
@@ -413,7 +414,7 @@ function colRevert(why) {
     }
     for (const p of intPairs()) if (p.a && p.a._blBasis) { p.a.style.flexBasis = p.a._blBasis == '-' ? '' : p.a._blBasis; p.a._blBasis = ''; }
     for (const b of document.querySelectorAll('.' + SORT_CLASS)) b.remove();
-    if (intOn || why) { intOn = false; intWhy = why; badgeNote(`Farbspalte: Overlay (${why})`); }
+    if (intOn || why) { intOn = false; intWhy = why; badgeNote(`Colour column: overlay (${why})`); }
 }
 function colIntegrate() {
     if (!(badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle)) return;
@@ -421,8 +422,8 @@ function colIntegrate() {
     if (intTried == page && !intOn) return;   // failed on this page: overlay
     const pairs = intPairs();
     const hp = pairs.find(p => p.head);
-    if (!hp || pairs.length < 2) { badgeNote(`Farbspalte: noch nicht (${page}: ${hp ? 'keine Zeilen' : 'keine Kopfzeile'})`); return; }
-    if (!hp.a || pairs.some(p => !p.a)) { intTried = page; colRevert('keine Reife-Spalte vor dem Rating'); return; }
+    if (!hp || pairs.length < 2) { badgeNote(`Colour column: not yet (${page}: ${hp ? 'no rows' : 'no header pair'})`); return; }
+    if (!hp.a || pairs.some(p => !p.a)) { intTried = page; colRevert('no maturity column before the rating'); return; }
     const w = INT_W * remPx();
     if (intOn && intTried == page) {
         for (const p of pairs) intApply(p, w);
@@ -432,23 +433,33 @@ function colIntegrate() {
     intTried = page;
     const row0 = pairs.find(p => !p.head);
     const rowEl = row0.r.parentNode;
-    const before = { dx: row0.a.getBoundingClientRect().left - hp.a.getBoundingClientRect().left, rw: rowEl.getBoundingClientRect().width, hw: hp.r.parentNode.getBoundingClientRect().width };
+    // 15.12. 18:52 (MrPantone: the header was still wrong; the check failed
+    // every time and the overlay was shown): the game's header and row
+    // columns are not equally offset (rating icon 66 px apart), so each
+    // column is checked against itself: maturity and rating stay where they
+    // were, header and row; our cells lie between them; widths unchanged
+    const R = e => e.getBoundingClientRect();
+    const at = () => ({ ha: R(hp.a).left, ra: R(row0.a).left, hr: R(hp.r).left, rr: R(row0.r).left, rw: R(rowEl).width, hw: R(hp.r.parentNode).width });
+    const before = at();
+    badgeNote(`Header DOM (${page}): ` + (() => { const box = hp.r.parentNode, cs = window.getComputedStyle(box); return `${cs.display} ${cs.flexDirection || ''} | ` + [...box.children].map(k => `${String(k.className || k.nodeName).split(/\s+/).slice(0, 3).join('.')}@${Math.round(R(k).left)}+${Math.round(R(k).width)}`).join(' '); })());
     for (const p of pairs) intApply(p, w);
-    const L = e => e.getBoundingClientRect().left;
+    const now = at();
     const hc = hp.r.previousElementSibling, rc = row0.r.previousElementSibling;
     const miss = [];
-    if (Math.abs(rowEl.getBoundingClientRect().width - before.rw) > 2) miss.push('Zeilenbreite');
-    if (Math.abs(hp.r.parentNode.getBoundingClientRect().width - before.hw) > 2) miss.push('Kopfbreite');
-    for (const [h, r, n] of [[hp.a, row0.a, 'Reife'], [hc, rc, 'Farbe'], [hp.r, row0.r, 'Rating']])
-        if (!h || !r || Math.abs(L(r) - L(h) - before.dx) > 2) miss.push(n + ' versetzt');
-    // the maturity box (label and filter) ends before our header cell starts
-    if (hc && Math.max(...[...hp.a.querySelectorAll('*')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0).map(r => r.right), hp.a.getBoundingClientRect().right) > L(hc) + 2) miss.push('Reife-Kopf ragt in Farbe');
-    if (hc && hc.parentNode !== hp.a.parentNode) miss.push('Farbe-Kopf nicht neben Reife');
-    const ow = rc ? rc.getBoundingClientRect().width : 0;
-    if (ow < w - 2) miss.push(`Farbe nur ${Math.round(ow)} px`);
+    for (const k of ['rw', 'hw']) if (Math.abs(now[k] - before[k]) > 3) miss.push(`${k == 'rw' ? 'row width' : 'header width'} ${Math.round(now[k] - before[k])}`);
+    for (const [k, n] of [['ha', 'maturity header'], ['ra', 'maturity row'], ['hr', 'rating header'], ['rr', 'rating row']])
+        if (Math.abs(now[k] - before[k]) > 3) miss.push(`${n} moved ${Math.round(now[k] - before[k])}`);
+    const between = (c, a, r, n) => {
+        if (!c || !hasClass(c, CELL_CLASS)) { miss.push(n + ' missing'); return; }
+        const cr = R(c), ar = Math.max(R(a).right, ...[...a.querySelectorAll('.ManagementListHeadingFilterButton_root')].map(e => R(e).right));
+        if (cr.left < ar - 2 || cr.right > R(r).left + 2) miss.push(`${n} not between maturity and rating (${Math.round(cr.left)}-${Math.round(cr.right)}, maturity to ${Math.round(ar)}, rating from ${Math.round(R(r).left)})`);
+        if (cr.width < w - 2) miss.push(`${n} only ${Math.round(cr.width)} px`);
+    };
+    between(hc, hp.a, hp.r, 'colour header');
+    between(rc, row0.a, row0.r, 'colour row');
     if (miss.length) { colRevert(miss.join(', ') + ' | Kopf: ' + domPath(hp.a) + ' | Zeile: ' + domPath(row0.a)); return; }
     intOn = true;
-    badgeNote(`Farbspalte integriert (${page}, ${Math.round(w)} px)`);
+    badgeNote(`Colour column: integrated (${page}, ${Math.round(w)} px)`);
 }
 // 15.12. 18:14 (MrPantone's market: chips ran into the rating number): per row
 // the free space from the end of the maturity text to the genetic rating icon
@@ -968,7 +979,7 @@ function badgeError(e, l) {
 export function decorate(listings, pick = badgeFor) {
     if (!listings.length) return;
     ensureStyle();
-    try { colIntegrate(); } catch (e) { badgeError(e, null); colRevert('Fehler ' + String((e && e.message) || e)); }
+    try { colIntegrate(); } catch (e) { badgeError(e, null); colRevert('error ' + String((e && e.message) || e)); }
     // longest names first, so "Ali" does not match the row of "Alina"
     const byName = listings.filter(x => x.name).sort((a, b) => b.name.length - a.name.length);
     const taken = new Set();
@@ -1015,7 +1026,7 @@ export function decorate(listings, pick = badgeFor) {
         // 15.12. (MrPantone: warthogs with a full chip although the game shows no
         // morph): note every such row once, with what the game sent
         if (b.colour && b.colour.me && b.colour.me.shows.length && (!b.colour.me.vis || l.morph === undefined || !/_ColourMorph\d/i.test(String(l.morph))))
-            badgeNote(`Farbe: ${b.colour.me.vis ? 'zeigt nach Text' : 'Gen sagt zeigt, Spiel zeigt nichts'} | ${l.species || '?'} ${l.name || '?'} | zeigt ${b.colour.me.shows.join(',')} traegt ${b.colour.me.carries.join(',') || '-'} | vis=${b.colour.me.vis || '-'} | morph=${l.morph === undefined ? 'unbekannt' : JSON.stringify(l.morph)}`);
+            badgeNote(`Colour: ${b.colour.me.vis ? 'shows by text' : 'genes say shows, row text plain'} | ${l.species || '?'} ${l.name || '?'} | shows ${b.colour.me.shows.join(',')} carries ${b.colour.me.carries.join(',') || '-'} | vis=${b.colour.me.vis || '-'} | morph=${l.morph === undefined ? 'unknown' : JSON.stringify(l.morph)}`);
         const tk = b.text + '|' + (b.split == null ? -1 : b.split);
         if (badge.dataset.t != tk) { badge.dataset.t = tk; fill(badge, b.text, b.split == null ? -1 : b.split); }
         else if (moved) { badge.textContent = ''; badge._pk = '#'; paintBadge(badge, false); }
@@ -1067,7 +1078,7 @@ function sortRank(row) {
 function sortOff(why) {
     for (const el of sortLeft) if (el.style.order) el.style.order = '';
     sortLeft = [];
-    if (sortOn && why) badgeNote(`Farbsortierung: aus (${why})`);
+    if (sortOn && why) badgeNote(`Colour sort: off (${why})`);
     sortOn = false;
     sortButtonState();
 }
@@ -1081,9 +1092,9 @@ function sortButtonState() {
 function sortApply(rows, check) {
     const outs = rows.map(outerOf);
     const box = outs[0] && outs[0].parentElement;
-    if (!box || outs.some(o => o.parentElement !== box)) return 'Zeilen in verschiedenen Containern';
+    if (!box || outs.some(o => o.parentElement !== box)) return 'rows in different containers';
     const disp = (window.getComputedStyle(box).display || '');
-    if (check && !/flex/.test(disp)) return `Container ist ${disp || 'unbekannt'}, nicht flex`;
+    if (check && !/flex/.test(disp)) return `container is ${disp || 'unknown'}, not flex`;
     const want = rows.map((r, i) => [sortRank(r) * 1000 + i, i]).sort((a, b) => a[0] - b[0]);
     const before = check ? outs.map(o => o.getBoundingClientRect().top) : null;
     want.forEach(([, i], pos) => { const v = String(pos + 1); if (outs[i].style.order != v) outs[i].style.order = v; });
@@ -1091,7 +1102,7 @@ function sortApply(rows, check) {
     if (check) {
         const moved = want.some(([, i], pos) => pos != i);
         const after = outs.map(o => o.getBoundingClientRect().top);
-        if (moved && after.every((t, i) => Math.abs(t - before[i]) < 0.5)) return 'order ohne Wirkung';
+        if (moved && after.every((t, i) => Math.abs(t - before[i]) < 0.5)) return 'order has no effect';
     }
     return '';
 }
@@ -1107,13 +1118,13 @@ function colourSort() {
         btn.addEventListener('click', e => {
             e.stopPropagation();
             e.preventDefault();
-            if (sortOn) { sortOff('Klick'); return; }
+            if (sortOn) { sortOff('click'); return; }
             const rows = [...document.querySelectorAll(ROW_SELECTOR)];
-            const why = rows.length > 1 ? sortApply(rows, true) : 'keine Zeilen';
-            if (why) { sortOn = true; sortOff(''); badgeNote(`Farbsortierung: nicht moeglich (${why})`); return; }
+            const why = rows.length > 1 ? sortApply(rows, true) : 'no rows';
+            if (why) { sortOn = true; sortOff(''); badgeNote(`Colour sort: not possible (${why})`); return; }
             sortOn = true;
             sortRows = rowsKey(rows);
-            badgeNote('Farbsortierung: an');
+            badgeNote('Colour sort: on');
             sortButtonState();
         });
         if (geo) btn.style.position = 'absolute';
@@ -1124,11 +1135,11 @@ function colourSort() {
         const bar = head.parentElement;
         if (bar && !bar._blSort) {
             bar._blSort = true;
-            bar.addEventListener('click', e => { if (sortOn && !isOurNode(e.target)) sortOff('Spalten-Sortierung'); }, true);
+            bar.addEventListener('click', e => { if (sortOn && !isOurNode(e.target)) sortOff('game column sort'); }, true);
         }
     }
     // 15.12. 18:14 (MrPantone: "Colour" twice): only the label in this header
-    for (const o of document.querySelectorAll('.' + SORT_CLASS)) if (!head || o.parentNode !== head) { o.remove(); badgeNote('Farbe-Kopf: zweites Exemplar entfernt'); }
+    for (const o of document.querySelectorAll('.' + SORT_CLASS)) if (!head || o.parentNode !== head) { o.remove(); badgeNote('Colour header: second copy removed'); }
     sortButtonState();
     const btn = head && head.querySelector('.' + SORT_CLASS);
     if (btn && geo) {
@@ -1140,7 +1151,7 @@ function colourSort() {
     }
     if (!sortOn) return;
     const rows = [...document.querySelectorAll(ROW_SELECTOR)];
-    if (!rows.length || rowsKey(rows) != sortRows) { sortOff('neue Seite oder Filter'); return; }
-    if (sortApply(rows, false)) sortOff('Zeilen umgebaut');
+    if (!rows.length || rowsKey(rows) != sortRows) { sortOff('new page or filter'); return; }
+    if (sortApply(rows, false)) sortOff('rows rebuilt');
 }
 

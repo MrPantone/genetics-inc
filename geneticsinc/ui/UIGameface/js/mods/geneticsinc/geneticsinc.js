@@ -14,11 +14,13 @@ import { MARKET_LIST, STORAGE_LIST, STORAGE_DATA, listingKey, readRows, parseMin
 import { val } from './gameui.js';
 import { setSpeciesFacts, noteListName, requestFamily, takeFamilyData, famOf, partnerPool, partnersFor, noteSellers } from './bestmatch.js';
 import { setColourGenes, poolBeaconText } from './colour.js';
-import { decorate, rowSignature, BADGE_CLASS, ROW_SELECTOR, isOurNode } from './badges.js';
+import { decorate, rowSignature, BADGE_CLASS, ROW_SELECTOR, isOurNode, setBadgeErrorLog } from './badges.js';
 
 const VERSION = '0.2.0';
 // settings menu + English log (06.12.)
 import { mountPanel, onSettings, settings, log } from './panel.js';
+// 15.12.: the colour column's and sort's notes (once each) into this log
+setBadgeErrorLog(t => log(t));
 const P = 'GeneticsInc';
 
 function send(name, ...args) {
