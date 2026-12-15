@@ -615,12 +615,12 @@ function halfDisc(size, col) {
 // chips): the engine drew no arc paths, so the left half is a polygon
 const HALF_PTS = (() => { const a = []; for (let i = 0; i <= 24; i++) { const t = Math.PI / 2 + Math.PI * i / 24; a.push(`${(20 + 17 * Math.cos(t)).toFixed(2)},${(20 - 17 * Math.sin(t)).toFixed(2)}`); } return a.join(' '); })();
 // 15.12. 19:12 (MrPantone: rather fade outline and number than half grey):
-// carriers are a whole chip in their colour with the outline at 30 % and the
-// number at 35 % (ownChip); a hidden AA (a lower AA covers it) a whole chip
+// carriers are a whole chip in their colour with the outline at 50 % and the
+// number at 60 % (ownChip); a hidden AA (a lower AA covers it) a whole chip
 // with a dashed outline (4 dashes)
 function chipSvg(col, shown, hid) {
     const ring = shown && hid ? 'stroke-opacity="1" stroke-dasharray="17.7 9"'
-        : `stroke-opacity="${shown ? 0.7 : 0.3}"`;
+        : `stroke-opacity="${shown ? 0.7 : 0.5}"`;
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="100%" height="100%">'
         + (shown ? '<circle cx="20" cy="21.6" r="17.6" fill="#000000" fill-opacity="0.22"/>' : '')
         + `<circle cx="20" cy="20" r="17" fill="${col}"/>`
@@ -639,7 +639,7 @@ function ownChip(d, col, shown, n, hid = false) {
     const t = document.createElement('div');
     t.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(d)}px;height:${f2(d)}px;display:flex;align-items:center;justify-content:center;`;
     chipNumber(t, n, col, d * 0.58, 0);
-    if (!shown) t.style.opacity = '0.35';
+    if (!shown) t.style.opacity = '0.6';
     o.appendChild(t);
     return o;
 }
