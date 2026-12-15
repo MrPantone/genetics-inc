@@ -303,6 +303,7 @@ const EN = {
     'keine Farbe': 'no colour',
     'ohne Farbe': 'no colour',
     'und': 'and',
+    'Farbe': 'Colour',
     'Markt wird Seite für Seite gelesen...': 'Reading the market page by page...',
     'Markt: Seite {} von {} gelesen, {} Angebote.': 'Market: page {0} of {1} read, {2} offers.',
     'blättert den Markt durch{}: Seite {} von {}': 'paging through the market{0}: page {1} of {2}',

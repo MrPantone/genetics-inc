@@ -100,7 +100,8 @@ export const YOUNG_BACK_CLASS = 'BL_youngBack';
 export const HOVER_CLASS = 'BL_colourHover';
 export const PCHIPS_CLASS = 'BL_partnerChips';
 export const COL_CLASS = 'BL_colourColumn';
-const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS, COL_CLASS];
+export const SORT_CLASS = 'BL_colourSort';
+const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS, COL_CLASS, SORT_CLASS];
 const isOurClass = n => !!(n && n.classList && OUR_CLASSES.some(c => n.classList.contains(c)));
 // 06.12. (MrPantone: the market page froze): our own nodes, for the pages'
 // MutationObservers: badges, ring, young badge, hover badge and everything in
@@ -280,25 +281,70 @@ function youngLayer(cls, sp, young, ghost, h) {
 // shows = black ring with the colour; carries = the same with a light core
 function partnerChip(col, shown, n) {
     const d = disc(14, INK), i = shown ? disc(12.2, col) : halfDisc(12.2, col);
-    chipNumber(i, n, col, 9, shown ? 0 : 0.28 * 7);
+    chipNumber(i._num || i, n, col, 9, shown ? 0 : 0.28 * 7);
     d.appendChild(i);
     return d;
 }
 // ---- 15.12. 18:00 the colour column: one box in the game's ratings cell,
 // built again only when its content changed, put back when the game's
 // re-render (live offers: every second) dropped it
-const COL_D = 20;
-function paintColumn(row, cell, sp, cols, young) {
+const pageName = () => (onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : 'andere Seite'));
+// the header cells of the list, left to right: [{ el, l, r, name }]
+function headerCells() {
+    const head = document.querySelector('.ManagementListHeadingContainer_root');
+    if (!head) return [];
+    const all = [...head.querySelectorAll('[class*="_tab"]')].filter(e => !isOurNode(e));
+    const top = all.filter(e => !all.some(o => o !== e && o.contains(e)));
+    return top.map(el => { const r = el.getBoundingClientRect(); return { el, l: r.left, r: r.right, w: r.width, name: String(el.className || '').split(/\s+/).filter(c => /Tab$/.test(c))[0] || String(el.className || '').split(/\s+/)[0] || '?' }; })
+        .filter(c => c.w > 0).sort((p, q) => p.l - q.l);
+}
+// x (screen) and width of our column: the widest gap between header cells;
+// without a gap of 60 px the right part of the ratings column. Once per decorate.
+let geoAt = 0, geoMemo = null;
+function colGeometry() {
+    const now = Date.now();
+    if (now - geoAt < 100) return geoMemo;
+    geoAt = now;
+    const cells = headerCells();
+    // 15.12. 18:07 (MrPantone: colour between maturity and the rating): in the
+    // game's morph column (ratingsTab, its icon stays centred in it), right of
+    // that icon up to the next column
+    const ri = cells.findIndex(c => /ratings/i.test(c.name));
+    if (ri >= 0 && cells[ri + 1]) {
+        const rt = cells[ri], x = rt.l + rt.w / 2 + 14, w = cells[ri + 1].l - x;
+        if (w >= 24) {
+            geoMemo = { x, w, a: 'Reife', b: 'Rating' };
+            badgeNote(`Farbspalte: zwischen Reife und Rating, x=${Math.round(x)}, Breite=${Math.round(w)} (${pageName()})`);
+            return geoMemo;
+        }
+    }
+    let best = null;
+    for (let i = 0; i + 1 < cells.length; i++) {
+        const g = cells[i + 1].l - cells[i].r;
+        if (!best || g > best.w) best = { x: cells[i].r, w: g, a: cells[i].name, b: cells[i + 1].name };
+    }
+    if (!best || best.w < 60) {
+        const rt = cells.find(c => /ratings/i.test(c.name));
+        best = rt ? { x: rt.l + rt.w * 0.55, w: rt.w * 0.45 + (best && best.a == rt.name ? best.w : 0), a: rt.name + ' (rechter Teil)', b: '' } : null;
+    }
+    geoMemo = best;
+    if (best) badgeNote(`Farbspalte: x=${Math.round(best.x)} Breite=${Math.round(best.w)} (Luecke zwischen ${best.a} und ${best.b || '-'}, ${pageName()})`);
+    else badgeNote(`Farbspalte: keine Kopfzeile gefunden, Fallback Bildecke (${pageName()})`);
+    return best;
+}
+const COL_D = 20, COL_YH = 24;
+function paintColumn(row, geo, sp, cols, young) {
     let box = ourChild(row, COL_CLASS);
     if (!cols.length && !young.length) { if (box) box.remove(); return; }
     const key = JSON.stringify([cols, young]);
     if (!box) {
         box = document.createElement('div');
         box.className = COL_CLASS;
-        box.style.cssText = 'display:flex;flex-direction:row;align-items:center;flex-shrink:0;pointer-events:none;white-space:nowrap;margin:0 0 0 6px;';
+        box.style.cssText = 'position:absolute;z-index:4;display:flex;flex-direction:row;align-items:center;pointer-events:none;white-space:nowrap;';
     }
-    if (box.dataset.k != key) {
-        box.dataset.k = key;
+    const fit = Number(box.dataset.fit || 0);
+    if (box.dataset.k != key + fit) {
+        box.dataset.k = key + fit;
         box.textContent = '';
         const step = cols.length >= 3 ? COL_D * 0.72 : COL_D + 1;
         cols.forEach(([col, shown, n], i) => {
@@ -306,15 +352,25 @@ function paintColumn(row, cell, sp, cols, young) {
             if (i) ch.style.marginLeft = `${f2(step - COL_D)}px`;
             box.appendChild(ch);
         });
-        if (young.length) {
-            const y = youngLayer(YOUNG_CLASS + 'Col', sp, young, false, YOUNG_H);
+        // too wide for the column: the young badge smaller, then left out
+        // (the hover badge names the young anyway)
+        if (young.length && fit < 2) {
+            const y = youngLayer(YOUNG_CLASS + 'Col', sp, young, false, fit ? 17 : COL_YH);
             y.style.position = 'relative';
             y.style.backgroundColor = '#CDBBA9';
             y.style.marginLeft = cols.length ? '4px' : '0px';
             box.appendChild(y);
         }
     }
-    if (box.parentNode !== cell) cell.appendChild(box);
+    if (box.parentNode !== row) row.appendChild(box);
+    // at the column's x, vertically centred on the row's list item
+    const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
+    const li = row.querySelector('.MarketAnimalListItem_listRoot') || row, lr = li.getBoundingClientRect();
+    const left = `${f2(geo.x + 6 - rr.left - (ref.clientLeft || 0))}px`;
+    const top = `${f2(lr.top + lr.height / 2 - (box.offsetHeight || COL_YH) / 2 - rr.top - (ref.clientTop || 0))}px`;
+    if (box.style.left != left) box.style.left = left;
+    if (box.style.top != top) box.style.top = top;
+    if (fit < 2 && box.offsetWidth > geo.w - 6 && box.offsetWidth > 0) { box.dataset.fit = String(fit + 1); paintColumn(row, geo, sp, cols, young); }
 }
 // ---- 15.12. the animal's own chips (colourStyle 'chips'): ~1.05rem, dark
 // 1 px outline for every colour; shows = filled, carries = donut with a
@@ -340,14 +396,29 @@ function chipNumber(box, n, bg, size, halo) {
     t.textContent = String(n);
     box.appendChild(t);
 }
+// 15.12. 18:04 (MrPantone's screenshot: the gradient half chip came out dark
+// with a notch in the game): two half discs side by side, the number laid
+// over both
 function halfDisc(size, col) {
-    const d = disc(size, HALF);
-    d.style.backgroundImage = `linear-gradient(to right, ${col} 50%, ${HALF} 50%)`;
+    const d = document.createElement('div');
+    d.style.cssText = `position:relative;display:flex;flex-direction:row;flex-shrink:0;width:${f2(size)}px;height:${f2(size)}px;`;
+    const r = size / 2;
+    for (const [bg, rad] of [[col, `${f2(r)}px 0px 0px ${f2(r)}px`], [HALF, `0px ${f2(r)}px ${f2(r)}px 0px`]]) {
+        const h = document.createElement('div');
+        h.style.cssText = `width:${f2(r)}px;height:${f2(size)}px;`;
+        h.style.borderRadius = rad;
+        h.style.backgroundColor = bg;
+        d.appendChild(h);
+    }
+    const o = document.createElement('div');
+    o.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(size)}px;height:${f2(size)}px;display:flex;align-items:center;justify-content:center;`;
+    d.appendChild(o);
+    d._num = o;
     return d;
 }
 function ownChip(d, col, shown, n) {
     const o = disc(d, '#2B2B2B'), i = shown ? disc(d - 2, col) : halfDisc(d - 2, col);
-    chipNumber(i, n, col, d * 0.6, shown ? 0 : 0.28 * d / 2);
+    chipNumber(i._num || i, n, col, d * 0.6, shown ? 0 : 0.28 * d / 2);
     o.appendChild(i);
     return o;
 }
@@ -408,14 +479,14 @@ function dropColour(row) {
 function paintColour(row, badge, on) {
     const c = badge._colour;
     if (!c) { dropColour(row); return; }
-    // 15.12.: the colour column: the game's ratings cell keeps its own icon;
-    // our chips and the young badge follow it, inline, vertically centred
-    const cell = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? row.querySelector('.MarketAnimalListItem_container.ratings') : null;
-    if (badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle)
-        badgeNote(`Farbspalte: ${cell ? 'gefunden' : 'Fallback Bildecke'} (${onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : 'andere Seite')})`);
-    if (cell) {
+    // 15.12. 18:06 (MrPantone: a column of our own instead of hanging on to
+    // another): an overlay column, no cell in the game's layout: our box sits
+    // in the row at the x of the widest free gap between the game's header
+    // cells; the game's own cells stay untouched
+    const geo = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? colGeometry() : null;
+    if (geo) {
         for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
-        paintColumn(row, cell, c.species, colourList(c.species, c.me), c.young || []);
+        paintColumn(row, geo, c.species, colourList(c.species, c.me), c.young || []);
     }
     else {
         { const n = ourChild(row, COL_CLASS); if (n) n.remove(); }
@@ -748,6 +819,10 @@ export function decorate(listings, pick = badgeFor) {
         let moved = false;
         if (badge.style.top != top) { badge.style.top = top; moved = true; }
         badge._colour = b.colour || null;
+        // 15.12. (MrPantone: warthogs with a full chip although the game shows no
+        // morph): note every such row once, with what the game sent
+        if (b.colour && b.colour.me && b.colour.me.shows.length && (!b.colour.me.vis || l.morph === undefined))
+            badgeNote(`Farbe: Gen sagt zeigt, Spiel zeigt nichts | ${l.name || '?'} | zeigt ${b.colour.me.shows.join(',')} traegt ${b.colour.me.carries.join(',') || '-'} | vis=${b.colour.me.vis || '-'} | morph=${l.morph === undefined ? 'unbekannt' : JSON.stringify(l.morph)}`);
         const tk = b.text + '|' + (b.split == null ? -1 : b.split);
         if (badge.dataset.t != tk) { badge.dataset.t = tk; fill(badge, b.text, b.split == null ? -1 : b.split); }
         else if (moved) { badge.textContent = ''; badge._pk = '#'; paintBadge(badge, false); }
@@ -766,9 +841,109 @@ export function decorate(listings, pick = badgeFor) {
         try { refreshRow(row); } catch (e) { badgeError(e, l); }
     });
     try { markSelected(); } catch (e) { badgeError(e, null); }
+    try { colourSort(); } catch (e) { badgeError(e, null); }
 }
 
 // the list's text without our badges: a new signature = new rows to read
 export function rowSignature() {
     return [...document.querySelectorAll(ROW_SELECTOR)].map(rowText).join('|');
 }
+
+// ---- 15.12. 18:02 (MrPantone, decision card: a click on the colour column's
+// header sorts the visible rows): opt-in, a small "Farbe" button in the
+// ratings column header. On: each row's outer element gets only the style
+// property 'order' (no DOM moves): shows a colour (by switch), then carries
+// one, then none, else the game's order. Checked once: the rows' container
+// must be flex and a row must really move, else everything is undone and
+// logged. Off again on the next click, another header click, a new set of
+// rows (page or filter) or when the check fails.
+let sortOn = false, sortRows = '', sortLeft = [];
+const rowsKey = rows => rows.map(r => { const b = r.querySelector('.' + BADGE_CLASS); return b ? b.dataset.t || '' : ''; }).sort().join('|');
+function outerOf(row) {
+    let el = row;
+    while (el.parentElement && el.parentElement.querySelectorAll(ROW_SELECTOR).length == 1) el = el.parentElement;
+    return el;
+}
+function sortRank(row) {
+    const b = row.querySelector('.' + BADGE_CLASS), c = b && b._colour && b._colour.me;
+    if (!c || c.unknown && !c.vis) return 300;
+    if (c.shows && c.shows.length) return Math.min(...c.shows);
+    if (c.carries && c.carries.length) return 100 + Math.min(...c.carries);
+    return 200;
+}
+function sortOff(why) {
+    for (const el of sortLeft) if (el.style.order) el.style.order = '';
+    sortLeft = [];
+    if (sortOn && why) badgeNote(`Farbsortierung: aus (${why})`);
+    sortOn = false;
+    sortButtonState();
+}
+function sortButtonState() {
+    const btn = document.querySelector('.' + SORT_CLASS);
+    if (!btn) return;
+    const t = tx('Farbe') + (sortOn ? ' \u25BC' : '');
+    if (btn.textContent != t) btn.textContent = t;
+    btn.style.backgroundColor = sortOn ? '#E77B98' : '#857A6C';
+}
+function sortApply(rows, check) {
+    const outs = rows.map(outerOf);
+    const box = outs[0] && outs[0].parentElement;
+    if (!box || outs.some(o => o.parentElement !== box)) return 'Zeilen in verschiedenen Containern';
+    const disp = (window.getComputedStyle(box).display || '');
+    if (check && !/flex/.test(disp)) return `Container ist ${disp || 'unbekannt'}, nicht flex`;
+    const want = rows.map((r, i) => [sortRank(r) * 1000 + i, i]).sort((a, b) => a[0] - b[0]);
+    const before = check ? outs.map(o => o.getBoundingClientRect().top) : null;
+    want.forEach(([, i], pos) => { const v = String(pos + 1); if (outs[i].style.order != v) outs[i].style.order = v; });
+    sortLeft = outs;
+    if (check) {
+        const moved = want.some(([, i], pos) => pos != i);
+        const after = outs.map(o => o.getBoundingClientRect().top);
+        if (moved && after.every((t, i) => Math.abs(t - before[i]) < 0.5)) return 'order ohne Wirkung';
+    }
+    return '';
+}
+function colourSort() {
+    const geo = (badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle) ? colGeometry() : null;
+    const head = geo ? document.querySelector('.ManagementListHeadingContainer_root') : document.querySelector('.ratingsTab');
+    if (head && !head.querySelector('.' + SORT_CLASS)) {
+        const btn = document.createElement('div');
+        btn.className = SORT_CLASS;
+        btn.style.cssText = 'display:inline-block;margin:0 0 0 6px;padding:0 6px;border-radius:7px;font-size:11px;font-weight:bold;line-height:15px;white-space:nowrap;cursor:pointer;';
+        btn.style.color = '#FFFFFF';
+        btn.addEventListener('click', e => {
+            e.stopPropagation();
+            e.preventDefault();
+            if (sortOn) { sortOff('Klick'); return; }
+            const rows = [...document.querySelectorAll(ROW_SELECTOR)];
+            const why = rows.length > 1 ? sortApply(rows, true) : 'keine Zeilen';
+            if (why) { sortOn = true; sortOff(''); badgeNote(`Farbsortierung: nicht moeglich (${why})`); return; }
+            sortOn = true;
+            sortRows = rowsKey(rows);
+            badgeNote('Farbsortierung: an');
+            sortButtonState();
+        });
+        if (geo) btn.style.position = 'absolute';
+        btn.style.zIndex = '4';
+        head.appendChild(btn);
+        // another header (the game's own sort) ends ours
+        const bar = head.parentElement;
+        if (bar && !bar._blSort) {
+            bar._blSort = true;
+            bar.addEventListener('click', e => { if (sortOn && !isOurNode(e.target)) sortOff('Spalten-Sortierung'); }, true);
+        }
+    }
+    sortButtonState();
+    const btn = head && head.querySelector('.' + SORT_CLASS);
+    if (btn && geo) {
+        // the header label 'Farbe' at our column's x, vertically centred
+        const ref = btn.offsetParent || head, rr = ref.getBoundingClientRect(), hr = head.getBoundingClientRect();
+        const left = `${f2(geo.x + 6 - rr.left)}px`, top = `${f2(hr.top + hr.height / 2 - 7.5 - rr.top)}px`;
+        if (btn.style.left != left) btn.style.left = left;
+        if (btn.style.top != top) btn.style.top = top;
+    }
+    if (!sortOn) return;
+    const rows = [...document.querySelectorAll(ROW_SELECTOR)];
+    if (!rows.length || rowsKey(rows) != sortRows) { sortOff('neue Seite oder Filter'); return; }
+    if (sortApply(rows, false)) sortOff('Zeilen umgebaut');
+}
+
