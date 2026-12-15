@@ -623,11 +623,11 @@ const HALF_PTS = (() => { const a = []; for (let i = 0; i <= 24; i++) { const t 
 // highlight (an ellipse, no arcs) on every chip, fainter on carriers
 function chipSvg(col, shown, hid) {
     const L = lumOf(col);
-    const dash = shown && hid ? `<circle cx="20" cy="20" r="17" fill="none" stroke="${L < 0.35 ? '#F4F1EA' : '#2B2B2B'}" stroke-dasharray="17.7 9" stroke-width="2.6"/>` : '';
-    const fine = L > 0.7 && !dash ? '<circle cx="20" cy="20" r="17.4" fill="none" stroke="#8A8580" stroke-width="1.2"/>' : '';
+    const dash = shown && hid ? `<circle cx="20" cy="20" r="17.3" fill="none" stroke="${L < 0.35 ? '#F4F1EA' : '#2B2B2B'}" stroke-dasharray="18 9.2" stroke-width="2.6"/>` : '';
+    const fine = L > 0.7 && !dash ? '<circle cx="20" cy="20" r="17.7" fill="none" stroke="#8A8580" stroke-width="1.2"/>' : '';
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="100%" height="100%">'
-        + (shown ? '<circle cx="20" cy="21" r="19" fill="#000000" fill-opacity="0.18"/><circle cx="20" cy="20.5" r="18.5" fill="#000000" fill-opacity="0.22"/>' : '')
-        + `<circle cx="20" cy="20" r="18" fill="${col}"${shown ? '' : ' fill-opacity="0.75"'}/>` + fine + dash
+        + (shown ? '<circle cx="20" cy="21" r="19.2" fill="#000000" fill-opacity="0.18"/><circle cx="20" cy="20.5" r="18.8" fill="#000000" fill-opacity="0.22"/>' : '')
+        + `<circle cx="20" cy="20" r="18.3" fill="${col}"${shown ? '' : ' fill-opacity="0.75"'}/>` + fine + dash
         + `<ellipse cx="14" cy="12.5" rx="7.5" ry="4.6" fill="#FFFFFF" fill-opacity="${shown ? 0.35 : 0.2}" transform="rotate(-32 14 12.5)"/></svg>`;
 }
 function mixHex(a, b) {
