@@ -109,8 +109,7 @@ export const HOVER_CLASS = 'BL_colourHover';
 export const PCHIPS_CLASS = 'BL_partnerChips';
 export const COL_CLASS = 'BL_colourColumn';
 export const SORT_CLASS = 'BL_colourSort';
-const CELL_CLASS = 'BL_colourCell';
-const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS, COL_CLASS, SORT_CLASS, CELL_CLASS];
+const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS, COL_CLASS, SORT_CLASS];
 const isOurClass = n => !!(n && n.classList && OUR_CLASSES.some(c => n.classList.contains(c)));
 // 06.12. (MrPantone: the market page froze): our own nodes, for the pages'
 // MutationObservers: badges, ring, young badge, hover badge and everything in
@@ -321,6 +320,11 @@ function colGeometry() {
     const now = Date.now();
     if (now - geoAt < 100) return geoMemo;
     geoAt = now;
+    if (gapOn) {
+        const p = intPairs().find(q => !q.head && q.a);
+        const g = p && gapGeo(p);
+        if (g) { geoMemo = g; return g; }
+    }
     const cells = headerCells();
     // 15.12. 18:21 (MrPantone: "there is no morph column"): the column after
     // maturity is the game's genetic rating (ratingsTab, AppealIndicator with
@@ -349,19 +353,10 @@ function colGeometry() {
     else badgeNote(`Colour column: no header found, chips at the portrait (${pageName()})`);
     return best;
 }
-const COL_D = 20, COL_YH = 24;
-// ---- 15.12. 18:16 (MrPantone: a column of our own inside the table, if it
-// can be done): the game's header tabs and row cells are flex items with the
-// same bases (maturity 7.11rem, genetic rating 3rem, grow 1). Our cell
-// (fixed 3.5rem) goes between maturity and the genetic rating (18:21: the
-// column after maturity is the rating, not a morph column) in the header and
-// in every row, and the maturity cell's basis gives up the same width, so
-// the sum stays and both stay aligned. Checked once per page against the header; on any miss
-// everything is taken back and the overlay is used.
-let intOn = false, intTried = '', intWhy = '';
+// ---- 15.12. 18:16 (MrPantone: a column of our own inside the table): our
+// column between maturity and the genetic rating, INT_W wide (see gapSet)
 const INT_W = 5.5;   // 18:26 (MrPantone: springboks with 4 colours were cramped); 23:55 larger chips
 function remPx() { return parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 18; }
-function nextGame(e) { let n = e && e.nextElementSibling; while (n && isOurNode(n)) n = n.nextElementSibling; return n; }
 // 15.12. 18:47 (MrPantone: "Colour" still sat inside Maturity's header box):
 // the header columns are the children of the one element that holds both the
 // maturity and the rating column (each a box with label and filter button);
@@ -377,8 +372,6 @@ function headPair(head) {
     const a = kid(m[0]), rr = kid(r[0]);
     return a && rr && a !== rr ? { a, r: rr } : null;
 }
-const domPath = e => { const out = []; for (let n = e, i = 0; n && i < 5; n = n.parentNode, i++) out.push(String(n.className || n.nodeName).split(/\s+/).slice(0, 3).join('.')); return out.join(' < '); };
-const hasClass = (e, c) => !!(e && e.classList && e.classList.contains(c));
 function intPairs() {
     const head = listHead();
     const out = [];
@@ -390,75 +383,29 @@ function intPairs() {
     });
     return out;
 }
-function intApply(p, w) {
-    let c = p.r.previousElementSibling;
-    if (!(c && c.classList && c.classList.contains(CELL_CLASS))) {
-        c = [...p.r.parentNode.children].find(e => e.classList && e.classList.contains(CELL_CLASS)) || document.createElement('div');
-        c.className = CELL_CLASS;
-        c.style.cssText = `display:flex;flex-direction:row;align-items:center;justify-content:flex-start;overflow:hidden;position:relative;`;
-        c.style.flexGrow = '0';
-        c.style.flexShrink = '0';
-        c.style.flexBasis = `${f2(w)}px`;
-        c.style.width = `${f2(w)}px`;
-        c.style.minWidth = `${f2(w)}px`;
-        c.style.height = '100%';
-        p.r.parentNode.insertBefore(c, p.r);
-        if (p.head) {
-            c.style.alignSelf = 'stretch';
-            c.style.justifyContent = 'center';
-        }
-    }
-    if (p.a && !p.a._blBasis) {
-        const b = parseFloat(window.getComputedStyle(p.a).flexBasis);
-        const base = b > 0 ? b : 7.1111 * remPx();
-        p.a._blBasis = p.a.style.flexBasis || '-';
-        p.a.style.flexBasis = `${f2(Math.max(0, base - w))}px`;
-    }
+// 16.12. 00:05 (MrPantone's log: with a cell of our own in the game's flex
+// rows maturity collapsed 140 -> 39 px and the game re-sorted our row cell
+// away): no node of ours in the game's rows any more. The maturity box gets
+// a right margin of our column's width (header and every row, shrink off),
+// so the game's flex layout makes the room itself; our chips and the header
+// label sit absolutely in that gap
+let gapMemo = '';
+function gapSet(e, w) {
+    if (!e._blGap) e._blGap = [e.style.marginRight || '-', e.style.flexShrink || '-'];
+    const v = `${f2(w)}px`;
+    if (e.style.marginRight != v) e.style.marginRight = v;
+    if (e.style.flexShrink != '0') e.style.flexShrink = '0';
 }
+function gapUnset(e) {
+    if (!e || !e._blGap) return;
+    e.style.marginRight = e._blGap[0] == '-' ? '' : e._blGap[0];
+    e.style.flexShrink = e._blGap[1] == '-' ? '' : e._blGap[1];
+    e._blGap = null;
+}
+let gapOn = false;
 function colRevert(why) {
-    for (const c of document.querySelectorAll('.' + CELL_CLASS)) {
-        const box = c.querySelector('.' + COL_CLASS);
-        if (box) box.remove();
-        c.remove();
-    }
-    const h = listHead(), hp = h && headPair(h);
-    if (hp) { unfixWidth(hp.a); unfixWidth(hp.r); }
-    alignMemo = '';
-    for (const p of intPairs()) if (p.a && p.a._blBasis) { p.a.style.flexBasis = p.a._blBasis == '-' ? '' : p.a._blBasis; p.a._blBasis = ''; }
-    for (const b of document.querySelectorAll('.' + SORT_CLASS)) b.remove();
-    if (intOn || why) { intOn = false; intWhy = why; badgeNote(`Colour column: overlay (${why})`); }
-}
-// 15.12. 23:55 (MrPantone's market: "Colour" sat left of the chips, the
-// game's header columns are not above its row columns): the header's
-// maturity, colour and rating boxes get fixed widths so each starts where
-// its row cell starts; their sum stays, so the columns after them keep place
-const ALIGN_PROPS = ['flexBasis', 'flexGrow', 'flexShrink', 'width', 'minWidth', 'maxWidth'];
-function fixWidth(e, px) {
-    if (!e._blAlign) e._blAlign = ALIGN_PROPS.map(k => e.style[k]);
-    const v = `${f2(px)}px`;
-    if (e.style.width == v && e.style.flexGrow == '0') return;
-    e.style.flexGrow = '0'; e.style.flexShrink = '0';
-    e.style.flexBasis = v; e.style.width = v; e.style.minWidth = v; e.style.maxWidth = v;
-}
-function unfixWidth(e) {
-    if (!e || !e._blAlign) return;
-    ALIGN_PROPS.forEach((k, i) => { e.style[k] = e._blAlign[i]; });
-    e._blAlign = null;
-}
-let alignMemo = '';
-function intAlign(hp, row) {
-    const hc = hp.r.previousElementSibling, rc = row.r.previousElementSibling, next = nextGame(hp.r);
-    if (!hasClass(hc, CELL_CLASS) || !hasClass(rc, CELL_CLASS) || !next) return;
-    const R = e => e.getBoundingClientRect();
-    const m0 = R(hp.a).left, end = R(next).left;
-    const wm = R(rc).left - m0, wc = R(row.r).left - R(rc).left, wr = end - R(row.r).left;
-    const memo = [wm, wc, wr].map(Math.round).join('/');
-    if (wm < 30 || wc < 20 || wr < 24) {
-        if (alignMemo != memo) { alignMemo = memo; badgeNote(`Colour header: not aligned (maturity ${Math.round(wm)}, colour ${Math.round(wc)}, rating ${Math.round(wr)} px)`); }
-        return;
-    }
-    fixWidth(hp.a, wm); fixWidth(hc, wc); fixWidth(hp.r, wr);
-    if (alignMemo != memo) { alignMemo = memo; badgeNote(`Colour header: aligned to the rows (maturity ${Math.round(wm)}, colour ${Math.round(wc)}, rating ${Math.round(wr)} px; header colour was at ${Math.round(R(hc).left)}, row at ${Math.round(R(rc).left)})`); }
+    for (const p of intPairs()) gapUnset(p.a);
+    if (gapOn || why) { gapOn = false; badgeNote(`Colour column: overlay (${why})`); }
 }
 // 15.12. 19:00 (MrPantone's log: storage measured with the market header and
 // back): the page is the one the visible header belongs to
@@ -467,68 +414,27 @@ function headPage(head) {
     return /AnimalMarketStorage_/.test(t) ? 'storage' : (/AnimalMarketMarket_/.test(t) ? 'market' : pageName());
 }
 function colIntegrate() {
-    if (!(badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle)) return;
-    const page = headPage(listHead());
-    if (intTried == page && !intOn) return;   // failed (or being checked) on this page: overlay
+    if (!(badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle)) { if (gapOn) colRevert('column style off'); return; }
     const pairs = intPairs();
-    const hp = pairs.find(p => p.head);
-    if (!hp || pairs.length < 2) { badgeNote(`Colour column: not yet (${page}: ${hp ? 'no rows' : 'no header pair'})`); return; }
-    if (!hp.a || pairs.some(p => !p.a)) { intTried = page; colRevert('no maturity column before the rating'); return; }
+    const hp = pairs.find(p => p.head), row0 = pairs.find(p => !p.head);
+    if (!hp || !row0 || !hp.a || !row0.a) return;
     const w = INT_W * remPx();
-    if (intOn && intTried == page) {
-        for (const p of pairs) intApply(p, w);
-        try { intAlign(hp, pairs.find(p => !p.head)); } catch (e) { badgeError(e, null); }
-        return;
-    }
-    // first time on this page: measure, apply, check
-    intTried = page;
-    const row0 = pairs.find(p => !p.head);
-    const rowEl = row0.r.parentNode;
-    // 15.12. 18:52 (MrPantone: the header was still wrong; the check failed
-    // every time and the overlay was shown): the game's header and row
-    // columns are not equally offset (rating icon 66 px apart), so each
-    // column is checked against itself: maturity and rating stay where they
-    // were, header and row; our cells lie between them; widths unchanged
     const R = e => e.getBoundingClientRect();
-    const at = () => ({ ha: R(hp.a).left, ra: R(row0.a).left, hr: R(hp.r).left, rr: R(row0.r).left, rw: R(rowEl).width, hw: R(hp.r.parentNode).width, hmw: R(hp.a).width, rmw: R(row0.a).width });
-    const before = at();
-    badgeNote(`Header DOM (${page}): ` + (() => { const box = hp.r.parentNode, cs = window.getComputedStyle(box); return `${cs.display} ${cs.flexDirection || ''} | ` + [...box.children].map(k => `${String(k.className || k.nodeName).split(/\s+/).slice(0, 3).join('.')}@${Math.round(R(k).left)}+${Math.round(R(k).width)}`).join(' '); })());
-    for (const p of pairs) intApply(p, w);
-    // 15.12. 19:00 (MrPantone's log: our cells measured 0-0 px, nothing had
-    // moved yet): the engine lays out after this task, so the check runs a
-    // moment later, on the layout it then has
-    let tries = 0;
-    const later = () => setTimeout(() => { try { intCheck(); } catch (e) { colRevert('error ' + String((e && e.message) || e)); } }, 200);
-    later();
-    function intCheck() {
-    const hc0 = hp.r.previousElementSibling;
-    if (tries++ < 3 && hc0 && hasClass(hc0, CELL_CLASS) && !R(hc0).width) { later(); return; }
-    if (!document.body.contains(hp.r) || !document.body.contains(row0.r)) { intTried = ''; colRevert('rows rebuilt during the check'); return; }
-    const now = at();
-    const hc = hp.r.previousElementSibling, rc = row0.r.previousElementSibling;
-    const miss = [];
-    for (const k of ['rw', 'hw']) if (Math.abs(now[k] - before[k]) > 3) miss.push(`${k == 'rw' ? 'row width' : 'header width'} ${Math.round(now[k] - before[k])}`);
-    for (const [k, n] of [['ha', 'maturity header'], ['ra', 'maturity row'], ['hr', 'rating header'], ['rr', 'rating row']])
-        if (Math.abs(now[k] - before[k]) > 3) miss.push(`${n} moved ${Math.round(now[k] - before[k])}`);
-    const between = (c, a, r, n) => {
-        if (!c || !hasClass(c, CELL_CLASS)) { miss.push(n + ' missing'); return; }
-        const cr = R(c), ar = Math.max(R(a).right, ...[...a.querySelectorAll('.ManagementListHeadingFilterButton_root')].map(e => R(e).right));
-        if (cr.left < ar - 2 || cr.right > R(r).left + 2) miss.push(`${n} not between maturity and rating (${Math.round(cr.left)}-${Math.round(cr.right)}, maturity to ${Math.round(ar)}, rating from ${Math.round(R(r).left)})`);
-        if (cr.width < w - 2) miss.push(`${n} only ${Math.round(cr.width)} px`);
-    };
-    between(hc, hp.a, hp.r, 'colour header');
-    between(rc, row0.a, row0.r, 'colour row');
-    if (miss.length) {
-        const where = c => (c ? `${String(c.parentNode && c.parentNode.className || '?').split(/\s+/)[0]}[${[...c.parentNode.children].indexOf(c)}] ${Math.round(R(c).width)}x${Math.round(R(c).height)}` : 'none');
-        const mw = e => `${e.style.flexBasis || '-'}/${Math.round(R(e).width)}px`;
-        colRevert(miss.join(', ') + ` | tries ${tries} | header cell ${where(hc)} | row cell ${where(rc)} | maturity basis/width header ${mw(hp.a)} (was ${Math.round(before.hmw)}) row ${mw(row0.a)} (was ${Math.round(before.rmw)}) | header: ` + domPath(hp.a));
-        return;
+    const before = `${Math.round(R(hp.a).width)}/${Math.round(R(row0.a).width)}`;
+    for (const p of pairs) if (p.a) gapSet(p.a, w);
+    gapOn = true;
+    geoAt = 0;
+    const g = gapGeo(row0);
+    const memo = `${headPage(listHead())} ${Math.round(w)} ${g ? Math.round(g.w) : '-'}`;
+    if (memo != gapMemo) {
+        gapMemo = memo;
+        badgeNote(`Colour column: gap after maturity (${headPage(listHead())}, ${Math.round(w)} px; maturity header/row was ${before}, now ${Math.round(R(hp.a).width)}/${Math.round(R(row0.a).width)} px; gap in the row ${g ? `${Math.round(g.x)}+${Math.round(g.w)}` : 'none'}; rating header at ${Math.round(R(hp.r).left)}, row at ${Math.round(R(row0.r).left)})`);
     }
-    intOn = true;
-    badgeNote(`Colour column: integrated (${page}, ${Math.round(w)} px)`);
-    try { intAlign(hp, row0); } catch (e) { badgeError(e, null); }
-    if (lastDecorate) try { decorate(...lastDecorate); } catch (e) { badgeError(e, null); }
-    }
+}
+// the free gap in a row: from the maturity box's end to the rating box
+function gapGeo(p) {
+    const r = p.a.getBoundingClientRect(), x = r.right, w = p.r.getBoundingClientRect().left - x;
+    return w >= 14 ? { x, w } : null;
 }
 // 15.12. 18:14 (MrPantone's market: chips ran into the rating number): per row
 // the free space from the end of the maturity text to the genetic rating icon
@@ -537,6 +443,7 @@ function rowSpan(row, geo) {
     // from the end of the maturity text to the genetic rating's icon
     const cell = row.querySelector('.MarketAnimalListItem_container.ratings');
     const mat = cell && prevGame(cell);
+    if (gapOn && cell && mat && mat._blGap) { const g = gapGeo({ a: mat, r: cell }); if (g) return g; }
     if (cell && mat) {
         const icon = [...cell.children].filter(e => !isOurNode(e)).map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
         const leaves = [...mat.querySelectorAll('*')].filter(e => !e.children.length && !isOurNode(e)).map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
@@ -584,8 +491,7 @@ export function chipFigure(k, w, h) {
 function paintColumn(row, geo, sp, cols, young) {
     let box = ourChild(row, COL_CLASS);
     if (!cols.length) { if (box) box.remove(); return; }
-    const cell = intOn ? row.querySelector('.' + CELL_CLASS) : null;
-    const span = cell ? { x: 0, w: cell.getBoundingClientRect().width - 4 } : rowSpan(row, geo);
+    const span = rowSpan(row, geo);
     if (!span) { if (box) box.remove(); return; }
     // 15.12. 19:22 (MrPantone): the chips as a figure: 1 centred, 2 side by
     // side, 3 a triangle, 4 a square, 5+ on a circle; smaller (down to 10 px)
@@ -613,10 +519,6 @@ function paintColumn(row, geo, sp, cols, young) {
         });
     }
     const d = fig.h;
-    if (cell) {
-        if (box.parentNode !== cell) { box.style.position = 'relative'; box.style.left = '0px'; box.style.top = '0px'; box.style.marginLeft = 'auto'; box.style.marginRight = 'auto'; box.style.flexShrink = '0'; cell.appendChild(box); }
-        return;
-    }
     if (box.style.position != 'absolute') box.style.position = 'absolute';
     if (box.parentNode !== row) row.appendChild(box);
     const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
@@ -799,7 +701,7 @@ function paintColour(row, badge, on) {
     // another): an overlay column, no cell in the game's layout: our box sits
     // in the row at the x of the widest free gap between the game's header
     // cells; the game's own cells stay untouched
-    const geo = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? (intOn ? { x: 0, w: 0 } : colGeometry()) : null;
+    const geo = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? colGeometry() : null;
     if (geo) {
         for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
         paintColumn(row, geo, c.species, colourList(c.species, c.me), []);   // young: in the breeding badge
@@ -1234,9 +1136,8 @@ function sortApply(rows, check) {
 }
 function colourSort() {
     const lh = listHead();
-    const hcell = intOn && lh ? lh.querySelector('.' + CELL_CLASS) : null;
-    const geo = hcell ? null : ((badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle) ? colGeometry() : null);
-    const head = hcell || (geo ? lh : document.querySelector('.ratingsTab'));
+    const geo = (badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle) ? colGeometry() : null;
+    const head = geo ? lh : document.querySelector('.ratingsTab');
     if (head && !head.querySelector('.' + SORT_CLASS)) {
         const btn = document.createElement('div');
         btn.className = SORT_CLASS;
@@ -1271,7 +1172,7 @@ function colourSort() {
     if (btn && geo) {
         // the header label 'Farbe' at our column's x, vertically centred
         const ref = btn.offsetParent || head, rr = ref.getBoundingClientRect(), hr = head.getBoundingClientRect();
-        const left = `${f2(geo.x + 6 - rr.left)}px`, top = `${f2(hr.top + hr.height / 2 - 7.5 - rr.top)}px`;
+        const left = `${f2(geo.x + Math.max(0, (geo.w - btn.getBoundingClientRect().width) / 2) - rr.left)}px`, top = `${f2(hr.top + hr.height / 2 - 7.5 - rr.top)}px`;
         if (btn.style.left != left) btn.style.left = left;
         if (btn.style.top != top) btn.style.top = top;
     }
