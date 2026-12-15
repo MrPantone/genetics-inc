@@ -390,7 +390,13 @@ function intPairs() {
 // so the game's flex layout makes the room itself; our chips and the header
 // label sit absolutely in that gap
 let gapMemo = '';
+// 16.12. 00:13 (MrPantone: the chips start small and grow a moment later): the
+// engine lays out after our task, so a fresh row still measures its old gap;
+// sizes come from the known column width, and the rows are painted once more
+// after the layout
+let gapLater = 0;
 function gapSet(e, w) {
+    if (!e._blGap && !gapLater) gapLater = setTimeout(() => { gapLater = 0; geoAt = 0; if (lastDecorate) try { decorate(...lastDecorate); } catch (x) { badgeError(x, null); } }, 150);
     if (!e._blGap) e._blGap = [e.style.marginRight || '-', e.style.flexShrink || '-'];
     const v = `${f2(w)}px`;
     if (e.style.marginRight != v) e.style.marginRight = v;
@@ -443,7 +449,7 @@ function rowSpan(row, geo) {
     // from the end of the maturity text to the genetic rating's icon
     const cell = row.querySelector('.MarketAnimalListItem_container.ratings');
     const mat = cell && prevGame(cell);
-    if (gapOn && cell && mat && mat._blGap) { const g = gapGeo({ a: mat, r: cell }); if (g) return g; }
+    if (gapOn && cell && mat && mat._blGap) { const g = gapGeo({ a: mat, r: cell }); return { x: g ? g.x : mat.getBoundingClientRect().right, w: Math.max(g ? g.w : 0, INT_W * remPx()) }; }
     if (cell && mat) {
         const icon = [...cell.children].filter(e => !isOurNode(e)).map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
         const leaves = [...mat.querySelectorAll('*')].filter(e => !e.children.length && !isOurNode(e)).map(e => e.getBoundingClientRect()).filter(r => r.width > 0);
@@ -497,7 +503,8 @@ function paintColumn(row, geo, sp, cols, young) {
     // side, 3 a triangle, 4 a square, 5+ on a circle; smaller (down to 10 px)
     // where the cell is too small, never clipped
     const li0 = row.querySelector('.MarketAnimalListItem_listRoot') || row;
-    const H = Math.max(16, Math.min(64, li0.getBoundingClientRect().height * 0.85));
+    const lh = li0.getBoundingClientRect().height;
+    const H = lh < 40 ? 56 : Math.max(16, Math.min(64, lh * 0.85));   // < 40: not laid out yet
     const list = cols, fig = chipFigure(list.length, span.w, H);
     const key = JSON.stringify([list, fig]);
     if (!box) {
