@@ -4,9 +4,9 @@
 import { readFileSync } from 'node:fs';
 const src = readFileSync(new URL('../shared/js/badges.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const body = src.match(/export function chipFigure[\s\S]*?\n}\n/)[0].replace('export ', '');
-const chipFigure = new Function('COL_D', body + 'return chipFigure;')(20);
+const chipFigure = new Function(body + "return chipFigure;")();
 let fail = 0;
-const cells = [[67, 46], [67, 36], [40, 20], [30, 16]];
+const cells = [[95, 56], [95, 46], [67, 46], [67, 36], [40, 20], [30, 16]];
 for (const [w, h] of cells) for (let k = 1; k <= 6; k++) {
     const f = chipFigure(k, w, h), bad = [];
     if (f.at.length != k) bad.push(`${f.at.length} positions`);

@@ -359,7 +359,7 @@ const COL_D = 20, COL_YH = 24;
 // the sum stays and both stay aligned. Checked once per page against the header; on any miss
 // everything is taken back and the overlay is used.
 let intOn = false, intTried = '', intWhy = '';
-const INT_W = 4.2;   // 18:26 (MrPantone: springboks with 4 colours were cramped)
+const INT_W = 5.5;   // 18:26 (MrPantone: springboks with 4 colours were cramped); 23:55 larger chips
 function remPx() { return parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 18; }
 function nextGame(e) { let n = e && e.nextElementSibling; while (n && isOurNode(n)) n = n.nextElementSibling; return n; }
 // 15.12. 18:47 (MrPantone: "Colour" still sat inside Maturity's header box):
@@ -421,9 +421,44 @@ function colRevert(why) {
         if (box) box.remove();
         c.remove();
     }
+    const h = listHead(), hp = h && headPair(h);
+    if (hp) { unfixWidth(hp.a); unfixWidth(hp.r); }
+    alignMemo = '';
     for (const p of intPairs()) if (p.a && p.a._blBasis) { p.a.style.flexBasis = p.a._blBasis == '-' ? '' : p.a._blBasis; p.a._blBasis = ''; }
     for (const b of document.querySelectorAll('.' + SORT_CLASS)) b.remove();
     if (intOn || why) { intOn = false; intWhy = why; badgeNote(`Colour column: overlay (${why})`); }
+}
+// 15.12. 23:55 (MrPantone's market: "Colour" sat left of the chips, the
+// game's header columns are not above its row columns): the header's
+// maturity, colour and rating boxes get fixed widths so each starts where
+// its row cell starts; their sum stays, so the columns after them keep place
+const ALIGN_PROPS = ['flexBasis', 'flexGrow', 'flexShrink', 'width', 'minWidth', 'maxWidth'];
+function fixWidth(e, px) {
+    if (!e._blAlign) e._blAlign = ALIGN_PROPS.map(k => e.style[k]);
+    const v = `${f2(px)}px`;
+    if (e.style.width == v && e.style.flexGrow == '0') return;
+    e.style.flexGrow = '0'; e.style.flexShrink = '0';
+    e.style.flexBasis = v; e.style.width = v; e.style.minWidth = v; e.style.maxWidth = v;
+}
+function unfixWidth(e) {
+    if (!e || !e._blAlign) return;
+    ALIGN_PROPS.forEach((k, i) => { e.style[k] = e._blAlign[i]; });
+    e._blAlign = null;
+}
+let alignMemo = '';
+function intAlign(hp, row) {
+    const hc = hp.r.previousElementSibling, rc = row.r.previousElementSibling, next = nextGame(hp.r);
+    if (!hasClass(hc, CELL_CLASS) || !hasClass(rc, CELL_CLASS) || !next) return;
+    const R = e => e.getBoundingClientRect();
+    const m0 = R(hp.a).left, end = R(next).left;
+    const wm = R(rc).left - m0, wc = R(row.r).left - R(rc).left, wr = end - R(row.r).left;
+    const memo = [wm, wc, wr].map(Math.round).join('/');
+    if (wm < 30 || wc < 20 || wr < 24) {
+        if (alignMemo != memo) { alignMemo = memo; badgeNote(`Colour header: not aligned (maturity ${Math.round(wm)}, colour ${Math.round(wc)}, rating ${Math.round(wr)} px)`); }
+        return;
+    }
+    fixWidth(hp.a, wm); fixWidth(hc, wc); fixWidth(hp.r, wr);
+    if (alignMemo != memo) { alignMemo = memo; badgeNote(`Colour header: aligned to the rows (maturity ${Math.round(wm)}, colour ${Math.round(wc)}, rating ${Math.round(wr)} px; header colour was at ${Math.round(R(hc).left)}, row at ${Math.round(R(rc).left)})`); }
 }
 // 15.12. 19:00 (MrPantone's log: storage measured with the market header and
 // back): the page is the one the visible header belongs to
@@ -442,6 +477,7 @@ function colIntegrate() {
     const w = INT_W * remPx();
     if (intOn && intTried == page) {
         for (const p of pairs) intApply(p, w);
+        try { intAlign(hp, pairs.find(p => !p.head)); } catch (e) { badgeError(e, null); }
         return;
     }
     // first time on this page: measure, apply, check
@@ -490,6 +526,7 @@ function colIntegrate() {
     }
     intOn = true;
     badgeNote(`Colour column: integrated (${page}, ${Math.round(w)} px)`);
+    try { intAlign(hp, row0); } catch (e) { badgeError(e, null); }
     if (lastDecorate) try { decorate(...lastDecorate); } catch (e) { badgeError(e, null); }
     }
 }
@@ -513,28 +550,30 @@ function rowSpan(row, geo) {
 // the figure of k chips in a w x h cell: chip size d, top-left of each chip,
 // box size; 1 centred, 2 side by side, 3 a triangle, 4 a square, 5+ a circle
 export function chipFigure(k, w, h) {
-    const D = COL_D, at = [];
+    // 15.12. 23:55 (MrPantone: could be larger): one 28 px, two 24 px side by
+    // side, three and four overlap more (each up to 24 px), 5+ up to 22 px
+    const at = [];
     let d;
-    if (k <= 1) { d = Math.min(D, w, h); at.push([0, 0]); return { d, w: d, h: d, at }; }
+    if (k <= 1) { d = Math.min(28, w, h); at.push([0, 0]); return { d, w: d, h: d, at }; }
     if (k == 2) {
-        d = Math.min(D, h, (w - 2) / 2);
+        d = Math.min(24, h, (w - 2) / 2);
         at.push([0, 0], [d + 2, 0]);
         return { d, w: 2 * d + 2, h: d, at };
     }
     if (k == 3) {
-        // the two below overlap the top one a little (rows 0.8 d apart)
-        d = Math.min(D, h / 1.8, (w - 2) / 2);
-        at.push([(d + 2) / 2, 0], [0, d * 0.8], [d + 2, d * 0.8]);
-        return { d, w: 2 * d + 2, h: d * 1.8, at };
+        // the two below overlap the top one (rows 0.72 d apart, 0.86 d side by side)
+        d = Math.min(24, h / 1.72, w / 1.86);
+        at.push([d * 0.43, 0], [0, d * 0.72], [d * 0.86, d * 0.72]);
+        return { d, w: d * 1.86, h: d * 1.72, at };
     }
     if (k == 4) {
-        d = Math.min(D, h / 1.85, w / 1.85);
-        const g = d * 0.85;
+        d = Math.min(24, h / 1.72, w / 1.72);
+        const g = d * 0.72;
         at.push([0, 0], [g, 0], [0, g], [g, g]);
         return { d, w: d + g, h: d + g, at };
     }
     const S = Math.min(w, h), sn = Math.sin(Math.PI / k);
-    d = Math.min(D, S * sn / (0.85 + sn));
+    d = Math.min(22, S * sn / (0.75 + sn));
     const R = (S - d) / 2;
     for (let i = 0; i < k; i++) {
         const a = -Math.PI / 2 + 2 * Math.PI * i / k;
@@ -552,7 +591,7 @@ function paintColumn(row, geo, sp, cols, young) {
     // side, 3 a triangle, 4 a square, 5+ on a circle; smaller (down to 10 px)
     // where the cell is too small, never clipped
     const li0 = row.querySelector('.MarketAnimalListItem_listRoot') || row;
-    const H = Math.max(16, Math.min(46, li0.getBoundingClientRect().height * 0.8));
+    const H = Math.max(16, Math.min(56, li0.getBoundingClientRect().height * 0.85));
     const list = cols, fig = chipFigure(list.length, span.w, H);
     const key = JSON.stringify([list, fig]);
     if (!box) {
