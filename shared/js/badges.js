@@ -1021,6 +1021,16 @@ export function decorate(listings, pick = badgeFor) {
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
         let l = null;
         try { l = listingOfRow(row, byName, taken); } catch (e) { l = null; }
+        // 15.12. 19:09 (MrPantone: Pim's chip, earlier his badge, came and went
+        // with the hover): a hovered or selected live offer briefly fails the
+        // gene-value match; the row keeps its last listing while it still
+        // shows that animal's name and species and the listing is still offered
+        if (l) row._bl = l;
+        else if (row._bl) {
+            const p = row._bl, o = listings.find(x => x === p || (p.id != null && x.id === p.id && x.source == p.source && x.name == p.name));
+            const t = o && !(taken && taken.has(o)) ? rowText(row).toLowerCase() : '';
+            if (t && t.includes(String(o.name).toLowerCase()) && t.includes(String(speciesLabel(o.species)).toLowerCase())) { l = o; if (taken) taken.add(o); }
+        }
         let badge = row.querySelector('.' + BADGE_CLASS);
         const off = l && badgeOpts[l.source] === false;
         if (!l || off) {
