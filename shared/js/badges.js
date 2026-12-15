@@ -392,7 +392,13 @@ function intApply(p, w) {
     if (!(c && c.classList && c.classList.contains(CELL_CLASS))) {
         c = [...p.r.parentNode.children].find(e => e.classList && e.classList.contains(CELL_CLASS)) || document.createElement('div');
         c.className = CELL_CLASS;
-        c.style.cssText = `flex:0 0 ${f2(w)}px;display:flex;flex-direction:row;align-items:center;justify-content:${p.head ? 'flex-start' : 'flex-start'};overflow:hidden;`;
+        c.style.cssText = `display:flex;flex-direction:row;align-items:center;justify-content:flex-start;overflow:hidden;position:relative;`;
+        c.style.flexGrow = '0';
+        c.style.flexShrink = '0';
+        c.style.flexBasis = `${f2(w)}px`;
+        c.style.width = `${f2(w)}px`;
+        c.style.minWidth = `${f2(w)}px`;
+        c.style.height = '100%';
         p.r.parentNode.insertBefore(c, p.r);
         if (p.head) {
             c.style.alignSelf = 'stretch';
@@ -416,10 +422,16 @@ function colRevert(why) {
     for (const b of document.querySelectorAll('.' + SORT_CLASS)) b.remove();
     if (intOn || why) { intOn = false; intWhy = why; badgeNote(`Colour column: overlay (${why})`); }
 }
+// 15.12. 19:00 (MrPantone's log: storage measured with the market header and
+// back): the page is the one the visible header belongs to
+function headPage(head) {
+    const t = head ? String(head.innerHTML.slice(0, 4000)) : '';
+    return /AnimalMarketStorage_/.test(t) ? 'storage' : (/AnimalMarketMarket_/.test(t) ? 'market' : pageName());
+}
 function colIntegrate() {
     if (!(badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle)) return;
-    const page = pageName();
-    if (intTried == page && !intOn) return;   // failed on this page: overlay
+    const page = headPage(listHead());
+    if (intTried == page && !intOn) return;   // failed (or being checked) on this page: overlay
     const pairs = intPairs();
     const hp = pairs.find(p => p.head);
     if (!hp || pairs.length < 2) { badgeNote(`Colour column: not yet (${page}: ${hp ? 'no rows' : 'no header pair'})`); return; }
@@ -439,10 +451,20 @@ function colIntegrate() {
     // column is checked against itself: maturity and rating stay where they
     // were, header and row; our cells lie between them; widths unchanged
     const R = e => e.getBoundingClientRect();
-    const at = () => ({ ha: R(hp.a).left, ra: R(row0.a).left, hr: R(hp.r).left, rr: R(row0.r).left, rw: R(rowEl).width, hw: R(hp.r.parentNode).width });
+    const at = () => ({ ha: R(hp.a).left, ra: R(row0.a).left, hr: R(hp.r).left, rr: R(row0.r).left, rw: R(rowEl).width, hw: R(hp.r.parentNode).width, hmw: R(hp.a).width, rmw: R(row0.a).width });
     const before = at();
     badgeNote(`Header DOM (${page}): ` + (() => { const box = hp.r.parentNode, cs = window.getComputedStyle(box); return `${cs.display} ${cs.flexDirection || ''} | ` + [...box.children].map(k => `${String(k.className || k.nodeName).split(/\s+/).slice(0, 3).join('.')}@${Math.round(R(k).left)}+${Math.round(R(k).width)}`).join(' '); })());
     for (const p of pairs) intApply(p, w);
+    // 15.12. 19:00 (MrPantone's log: our cells measured 0-0 px, nothing had
+    // moved yet): the engine lays out after this task, so the check runs a
+    // moment later, on the layout it then has
+    let tries = 0;
+    const later = () => setTimeout(() => { try { intCheck(); } catch (e) { colRevert('error ' + String((e && e.message) || e)); } }, 200);
+    later();
+    function intCheck() {
+    const hc0 = hp.r.previousElementSibling;
+    if (tries++ < 3 && hc0 && hasClass(hc0, CELL_CLASS) && !R(hc0).width) { later(); return; }
+    if (!document.body.contains(hp.r) || !document.body.contains(row0.r)) { intTried = ''; colRevert('rows rebuilt during the check'); return; }
     const now = at();
     const hc = hp.r.previousElementSibling, rc = row0.r.previousElementSibling;
     const miss = [];
@@ -457,9 +479,16 @@ function colIntegrate() {
     };
     between(hc, hp.a, hp.r, 'colour header');
     between(rc, row0.a, row0.r, 'colour row');
-    if (miss.length) { colRevert(miss.join(', ') + ' | Kopf: ' + domPath(hp.a) + ' | Zeile: ' + domPath(row0.a)); return; }
+    if (miss.length) {
+        const where = c => (c ? `${String(c.parentNode && c.parentNode.className || '?').split(/\s+/)[0]}[${[...c.parentNode.children].indexOf(c)}] ${Math.round(R(c).width)}x${Math.round(R(c).height)}` : 'none');
+        const mw = e => `${e.style.flexBasis || '-'}/${Math.round(R(e).width)}px`;
+        colRevert(miss.join(', ') + ` | tries ${tries} | header cell ${where(hc)} | row cell ${where(rc)} | maturity basis/width header ${mw(hp.a)} (was ${Math.round(before.hmw)}) row ${mw(row0.a)} (was ${Math.round(before.rmw)}) | header: ` + domPath(hp.a));
+        return;
+    }
     intOn = true;
     badgeNote(`Colour column: integrated (${page}, ${Math.round(w)} px)`);
+    if (lastDecorate) try { decorate(...lastDecorate); } catch (e) { badgeError(e, null); }
+    }
 }
 // 15.12. 18:14 (MrPantone's market: chips ran into the rating number): per row
 // the free space from the end of the maturity text to the genetic rating icon
@@ -976,8 +1005,10 @@ function badgeError(e, l) {
     const line = `Badge-Fehler (${(l && l.species) || '?'} ${(l && l.name) || ''}): ${msg} | ${String((e && e.stack) || '').split(String.fromCharCode(10)).slice(0, 3).join(' < ')}`;
     try { if (errLog) errLog(line); else console.error(line); } catch (x) { /* nothing more to do */ }
 }
+let lastDecorate = null;
 export function decorate(listings, pick = badgeFor) {
     if (!listings.length) return;
+    lastDecorate = [listings, pick];
     ensureStyle();
     try { colIntegrate(); } catch (e) { badgeError(e, null); colRevert('error ' + String((e && e.message) || e)); }
     // longest names first, so "Ali" does not match the row of "Alina"
