@@ -16,7 +16,10 @@ export const BADGE_CLASS = 'BL_marketBadge';
 //   (and its habitat when place is on); seller: the selling zoo; colour:
 //   colour morphs and carriers; minScore: no badge below this %; good / ok:
 //   green from, orange from (%); size: font size in px
-export const badgeOpts = { market: true, storage: true, partner: true, place: true, seller: true, colour: true, minScore: 0, good: 75, ok: 60, size: 11 };
+// 15.12. (MrPantone: light rings hard to see on light pictures): the animal's
+// own colours as chips at the picture's bottom right ('chips', default) or
+// as the ring around it ('ring')
+export const badgeOpts = { market: true, storage: true, partner: true, place: true, seller: true, colour: true, minScore: 0, good: 75, ok: 60, size: 11, colourStyle: 'chips' };
 export const ROW_SELECTOR = '.MarketAnimalListItem_root';
 
 // the badge of a listing with l.best = its best partner (see partnersFor)
@@ -167,7 +170,7 @@ function picCentre(row, p, ref) {
         how = 'Fallback CSS-Werte';
     }
     badgeNote(`Ring: ${how} (${onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : 'andere Seite')})`);
-    return { x, y, k: d / PIC_D };
+    return { x, y, r: d / 2, k: d / PIC_D };
 }
 // our nodes right after the picture, in this order (only moved when out of place)
 // 14.12. (MrPantone: rings only on expired market offers): live offers re-render
@@ -193,7 +196,10 @@ function afterPicture(p, nodes) {
         if (g && g.style.zIndex != Z.game) g.style.zIndex = Z.game;
     }
 }
-const rimOf = col => (lumOf(col) > 0.62 ? '#8A8580' : INK);
+// 15.12.: light colours get a dark rim too (the grey one vanished on light
+// pictures), a little wider so the ring reads as one band
+const rimOf = col => (lumOf(col) > 0.62 ? '#2B2B2B' : INK);
+const edgeOf = col => (lumOf(col) > 0.62 ? 1.3 : RING.edge);
 const lumOf = h => {
     const c = [1, 3, 5].map(i => parseInt(String(h).slice(i, i + 2), 16) || 0);
     return (0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]) / 255;
@@ -205,7 +211,7 @@ function ringSvg(cols) {
     const deg = px => px / (Math.PI * R.r / 180);
     let back = '', front = '';
     if (cols.length == 1 && cols[0][1]) {
-        back = `<circle cx="${C}" cy="${C}" r="${R.r}" fill="none" stroke="${rimOf(cols[0][0])}" stroke-width="${R.w + 2 * R.edge}"/>`;
+        back = `<circle cx="${C}" cy="${C}" r="${R.r}" fill="none" stroke="${rimOf(cols[0][0])}" stroke-width="${R.w + 2 * edgeOf(cols[0][0])}"/>`;
         front = `<circle cx="${C}" cy="${C}" r="${R.r}" fill="none" stroke="${cols[0][0]}" stroke-width="${R.w}"/>`;
     }
     else {
@@ -216,7 +222,7 @@ function ringSvg(cols) {
             const b0 = a0 + c, b1 = a1 - c, L = b1 - b0 > 180 ? 1 : 0;
             const d = `M${pt(r1, b0)}A${r1} ${r1} 0 ${L} 1 ${pt(r1, b1)}L${pt(r0, b1)}A${r0} ${r0} 0 ${L} 0 ${pt(r0, b0)}Z`;
             const rim = rimOf(col);
-            back += `<path d="${d}" fill="${rim}" stroke="${rim}" stroke-width="${2 * (R.round + R.edge)}" stroke-linejoin="round"/>`;
+            back += `<path d="${d}" fill="${rim}" stroke="${rim}" stroke-width="${2 * (R.round + edgeOf(col))}" stroke-linejoin="round"/>`;
             front += `<path d="${d}" fill="${col}" stroke="${col}" stroke-width="${2 * R.round}" stroke-linejoin="round"/>`;
         };
         cols.forEach(([col, shown], i) => {
@@ -272,6 +278,20 @@ function partnerChip(col, shown) {
     }
     d.appendChild(i);
     return d;
+}
+// ---- 15.12. the animal's own chips (colourStyle 'chips'): ~1.05rem, dark
+// 1 px outline for every colour; shows = filled, carries = donut with a
+// light core
+const CHIP_D = 17;
+function ownChip(d, col, shown) {
+    const o = disc(d, '#2B2B2B'), i = disc(d - 2, col);
+    if (!shown) {
+        const k = disc(d * 0.46, '#2B2B2B');
+        k.appendChild(disc(d * 0.46 - 2, CREAM));
+        i.appendChild(k);
+    }
+    o.appendChild(i);
+    return o;
 }
 // the breeding badge: one text node, or (partner with colours) the text up
 // to the partner's name, its chips and the rest, side by side
@@ -331,6 +351,7 @@ function paintColour(row, badge, on) {
     if (!c) { dropColour(row); return; }
     const p = portraitOf(row);
     const sp = c.species, cols = colourList(sp, c.me), young = c.young || [];
+    const style = badgeOpts.colourStyle == 'ring' ? 'ring' : 'chips';
     let ring = ourChild(row, RING_CLASS), back = ourChild(row, YOUNG_BACK_CLASS), front = ourChild(row, YOUNG_CLASS);
     if (!cols.length && ring) { ring.remove(); ring = null; }
     if (cols.length && !ring) {
@@ -341,7 +362,12 @@ function paintColour(row, badge, on) {
     }
     if (ring) {
         const key = JSON.stringify(cols);
-        if (ring.dataset.k != key) { ring.dataset.k = key; ring.innerHTML = ringSvg(cols); }
+        if (ring.dataset.k != key || ring.dataset.s != style) {
+            ring.dataset.k = key;
+            ring.dataset.s = style;
+            if (style == 'ring') ring.innerHTML = ringSvg(cols);
+            else { ring.textContent = ''; ring.style.display = 'flex'; ring.style.flexDirection = 'row'; ring.style.alignItems = 'center'; }
+        }
     }
     // the young badge: starts 14 px right of the picture's centre, its
     // middle 26 px below it; none when the young get no colour
@@ -370,7 +396,10 @@ function paintColour(row, badge, on) {
     }
     else if (pc) {
         row._colTries = 0;
-        if (ring) {
+        // young badge: in ring style 14 px right of the picture's centre and
+        // 26 px below it; with chips it grows out of the last chip
+        let yx = pc.x + 14 * pc.k, ymid = pc.y + 26 * pc.k;
+        if (ring && style == 'ring') {
             const size = RING.box * pc.k;
             ring.style.width = `${f2(size)}px`;
             ring.style.height = `${f2(size)}px`;
@@ -378,10 +407,34 @@ function paintColour(row, badge, on) {
             ring.style.top = `${f2(pc.y - size / 2)}px`;
             ring.style.opacity = '1';
         }
+        else if (ring) {
+            // chips: the first one centred on the sticker's edge at its
+            // bottom right (45 deg), more to the right, overlapping from 3 on
+            const d = CHIP_D * pc.k, step = cols.length >= 3 ? d * 0.72 : d + 1;
+            const key = `${f2(d)}|${ring.dataset.k}`;
+            if (ring.dataset.c != key) {
+                ring.dataset.c = key;
+                ring.textContent = '';
+                cols.forEach(([col, shown], i) => {
+                    const ch = ownChip(d, col, shown);
+                    if (i) ch.style.marginLeft = `${f2(step - d)}px`;
+                    ring.appendChild(ch);
+                });
+            }
+            const w = d + step * (cols.length - 1);
+            const cx = pc.x + pc.r * Math.SQRT1_2, cy = pc.y + pc.r * Math.SQRT1_2;
+            ring.style.width = `${f2(w)}px`;
+            ring.style.height = `${f2(d)}px`;
+            ring.style.left = `${f2(cx - d / 2)}px`;
+            ring.style.top = `${f2(cy - d / 2)}px`;
+            ring.style.opacity = '1';
+            yx = cx - d / 2 + w + 2;
+            ymid = cy;
+        }
         for (const n of [back, front]) {
             if (!n) continue;
-            n.style.left = `${f2(pc.x + 14 * pc.k)}px`;
-            n.style.top = `${f2(pc.y + 26 * pc.k - YOUNG_H / 2)}px`;
+            n.style.left = `${f2(yx)}px`;
+            n.style.top = `${f2(ymid - YOUNG_H / 2)}px`;
             n.style.opacity = '1';
         }
     }
