@@ -119,9 +119,9 @@ function disc(size, bg) {
 // first, then carried ones, each by switch number
 function colourList(sp, x) {
     if (!x || x.unknown && !x.vis) return [];
-    if (!x.shows.length && !x.carries.length) return x.vis ? [[chipColour(sp, 0, x.vis)[0], true]] : [];
+    if (!x.shows.length && !x.carries.length) return x.vis ? [[chipColour(sp, 0, x.vis)[0], true, 0]] : [];
     const by = a => a.slice().sort((p, q) => p - q);
-    return by(x.shows).map(n => [chipColour(sp, n, x.vis)[0], true]).concat(by(x.carries).map(n => [chipColour(sp, n, '')[0], false]));
+    return by(x.shows).map(n => [chipColour(sp, n, x.vis)[0], true, n]).concat(by(x.carries).map(n => [chipColour(sp, n, '')[0], false, n]));
 }
 
 // ---- the ring: 24 fixed slots (1, 2, 3, 4 and 6 colours share them evenly;
@@ -239,13 +239,14 @@ function ringSvg(cols) {
 // the ring, chips and numbers in front of it (the back layer holds the same
 // content, invisible, so both have the same width)
 const YOUNG_H = 15;
-function youngChip(col, ghost) {
+function youngChip(col, ghost, n) {
     const d = disc(YOUNG_H, ghost ? 'transparent' : CREAM);
     const i = disc(11.8, ghost ? 'transparent' : col);
     if (!ghost) {
         i.style.borderStyle = 'solid';
         i.style.borderWidth = '1.2px';
         i.style.borderColor = '#2B2118';
+        chipNumber(i, n, col, 7.5);
     }
     d.appendChild(i);
     return d;
@@ -257,7 +258,7 @@ function youngLayer(cls, sp, young, ghost) {
         + 'padding:0 5px 0 0;box-sizing:border-box;pointer-events:none;white-space:nowrap;';
     d.style.backgroundColor = ghost ? '#CDBBA9' : 'transparent';
     young.forEach((y, i) => {
-        d.appendChild(youngChip(chipColour(sp, y.col, '')[0], ghost));
+        d.appendChild(youngChip(chipColour(sp, y.col, '')[0], ghost, y.col));
         const t = document.createElement('div');
         t.style.cssText = `padding:0 ${i < young.length - 1 ? 4 : 0}px 0 2px;font-size:10px;font-weight:bold;line-height:${YOUNG_H}px;white-space:nowrap;`;
         t.style.color = ghost ? 'transparent' : '#2B2B2B';
@@ -269,27 +270,41 @@ function youngLayer(cls, sp, young, ghost) {
 
 // ---- chips behind the partner's name in the breeding badge (12.6 px):
 // shows = black ring with the colour; carries = the same with a light core
-function partnerChip(col, shown) {
+function partnerChip(col, shown, n) {
     const d = disc(12.6, INK), i = disc(10.8, col);
     if (!shown) {
-        const k = disc(6.8, INK);
-        k.appendChild(disc(5.2, CREAM));
+        const k = disc(8.4, INK), c = disc(6.8, CREAM);
+        chipNumber(c, n, CREAM, 6.5);
+        k.appendChild(c);
         i.appendChild(k);
     }
+    else chipNumber(i, n, col, 8);
     d.appendChild(i);
     return d;
 }
 // ---- 15.12. the animal's own chips (colourStyle 'chips'): ~1.05rem, dark
 // 1 px outline for every colour; shows = filled, carries = donut with a
 // light core
+// 15.12. (MrPantone: white, cream and beige are not always told apart): the
+// switch number in every chip; carried colours keep a wider light core for it
 const CHIP_D = 17;
-function ownChip(d, col, shown) {
+function chipNumber(box, n, bg, size) {
+    if (!(n > 0)) return;
+    const t = document.createElement('div');
+    t.style.cssText = `font-size:${f2(size)}px;font-weight:bold;line-height:${f2(size)}px;white-space:nowrap;`;
+    t.style.color = lumOf(bg) > 0.55 ? '#2B2B2B' : '#FFFFFF';
+    t.textContent = String(n);
+    box.appendChild(t);
+}
+function ownChip(d, col, shown, n) {
     const o = disc(d, '#2B2B2B'), i = disc(d - 2, col);
     if (!shown) {
-        const k = disc(d * 0.46, '#2B2B2B');
-        k.appendChild(disc(d * 0.46 - 2, CREAM));
+        const k = disc(d * 0.62, '#2B2B2B'), c = disc(d * 0.62 - 2, CREAM);
+        chipNumber(c, n, CREAM, d * 0.5);
+        k.appendChild(c);
         i.appendChild(k);
     }
+    else chipNumber(i, n, col, d * 0.6);
     o.appendChild(i);
     return o;
 }
@@ -315,17 +330,18 @@ function paintBadge(badge, on) {
     const box = document.createElement('div');
     box.className = PCHIPS_CLASS;
     box.style.cssText = 'display:flex;flex-direction:row;align-items:center;padding:0 0 0 3px;';
-    chips.forEach(([col, shown]) => { const ch = partnerChip(col, shown); ch.style.marginRight = '1.4px'; box.appendChild(ch); });
+    chips.forEach(([col, shown, n]) => { const ch = partnerChip(col, shown, n); ch.style.marginRight = '1.4px'; box.appendChild(ch); });
     badge.appendChild(part(t.slice(0, split)));
     badge.appendChild(box);
     badge.appendChild(part(t.slice(split)));
 }
 
 // ---- the long text for the hover badge:
-// "Tier zeigt Blau × Banalandju trägt Blau → Junge: 50 % Blau, 13 % Gelb"
+// "Tier zeigt 2 Blau × Banalandju trägt 2 Blau → Junge: 50 % 2 Blau, 13 % 3 Gelb"
+// (15.12., MrPantone: with the switch numbers)
 function sideText(sp, x) {
     if (!x || x.unknown && !x.vis) return '?';
-    const w = ns => ns.slice().sort((p, q) => p - q).map(n => colourWord(sp, n, x.vis)).join(', ');
+    const w = ns => ns.slice().sort((p, q) => p - q).map(n => `${n} ${colourWord(sp, n, x.vis)}`).join(', ');
     const parts = [];
     if (x.shows.length) parts.push(`${tx('zeigt')} ${w(x.shows)}`);
     else if (x.vis) parts.push(`${tx('zeigt')} ${colourWord(sp, 0, x.vis)}`);
@@ -337,7 +353,7 @@ function longText(c) {
     let t = txl`Tier ${sideText(sp, c.me)}`;
     if (!c.partner) return t;
     t += ` × ${c.partnerName || ''} ${sideText(sp, c.partner)}`;
-    if (c.young) t += ` → ${tx('Junge')}: ` + (c.young.length ? c.young.map(y => `${y.pct} % ${colourWord(sp, y.col)}`).join(', ') : tx('keine Farbe'));
+    if (c.young) t += ` → ${tx('Junge')}: ` + (c.young.length ? c.young.map(y => `${y.pct} % ${y.col} ${colourWord(sp, y.col)}`).join(', ') : tx('keine Farbe'));
     return t;
 }
 
@@ -415,8 +431,8 @@ function paintColour(row, badge, on) {
             if (ring.dataset.c != key) {
                 ring.dataset.c = key;
                 ring.textContent = '';
-                cols.forEach(([col, shown], i) => {
-                    const ch = ownChip(d, col, shown);
+                cols.forEach(([col, shown, n], i) => {
+                    const ch = ownChip(d, col, shown, n);
                     if (i) ch.style.marginLeft = `${f2(step - d)}px`;
                     ring.appendChild(ch);
                 });
