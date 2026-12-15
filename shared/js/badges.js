@@ -626,6 +626,14 @@ function ownChip(d, col, shown, n, hid = false) {
     chipNumber(t, n, col, d * 0.58, 0);
     if (!shown) t.style.opacity = '0.6';
     o.appendChild(t);
+    // 16.12. 00:16 (MrPantone): a hidden colour's number struck through with a
+    // diagonal line in the chip's own colour
+    if (shown && hid && n > 0) {
+        const x = document.createElement('div');
+        x.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(d)}px;height:${f2(d)}px;`;
+        x.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${f2(d)}" height="${f2(d)}" viewBox="0 0 40 40"><line x1="11" y1="29" x2="29" y2="11" stroke="${col}" stroke-width="3.4" stroke-linecap="round"/></svg>`;
+        o.appendChild(x);
+    }
     return o;
 }
 // the breeding badge: one text node, or (partner with colours) the text up
