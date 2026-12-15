@@ -18,8 +18,11 @@ export const BADGE_CLASS = 'BL_marketBadge';
 //   green from, orange from (%); size: font size in px
 // 15.12. (MrPantone: light rings hard to see on light pictures): the animal's
 // own colours as chips at the picture's bottom right ('chips', default) or
-// as the ring around it ('ring')
-export const badgeOpts = { market: true, storage: true, partner: true, place: true, seller: true, colour: true, minScore: 0, good: 75, ok: 60, size: 11, colourStyle: 'chips' };
+// as the ring around it ('ring'); 15.12. 18:00 (MrPantone: a column of our
+// own?): default 'column', in the game's ratings column of the list (wide and
+// mostly empty: a dash or the game's small icon), chips the portrait corner
+// when that cell is not there
+export const badgeOpts = { market: true, storage: true, partner: true, place: true, seller: true, colour: true, minScore: 0, good: 75, ok: 60, size: 11, colourStyle: 'column' };
 export const ROW_SELECTOR = '.MarketAnimalListItem_root';
 
 // the badge of a listing with l.best = its best partner (see partnersFor)
@@ -61,7 +64,7 @@ export function badgeFor(l) {
 // the young badge sits inside the game's list item, next to the picture)
 const rowText = row => {
     let t = row.textContent || '';
-    for (const cls of [BADGE_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS]) {
+    for (const cls of [BADGE_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, COL_CLASS]) {
         for (const n of row.querySelectorAll('.' + cls)) {
             const s = n.textContent || '';
             if (s) t = t.replace(s, '');
@@ -96,7 +99,8 @@ export const YOUNG_CLASS = 'BL_youngBadge';
 export const YOUNG_BACK_CLASS = 'BL_youngBack';
 export const HOVER_CLASS = 'BL_colourHover';
 export const PCHIPS_CLASS = 'BL_partnerChips';
-const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS];
+export const COL_CLASS = 'BL_colourColumn';
+const OUR_CLASSES = [BADGE_CLASS, RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, PCHIPS_CLASS, COL_CLASS];
 const isOurClass = n => !!(n && n.classList && OUR_CLASSES.some(c => n.classList.contains(c)));
 // 06.12. (MrPantone: the market page froze): our own nodes, for the pages'
 // MutationObservers: badges, ring, young badge, hover badge and everything in
@@ -280,6 +284,38 @@ function partnerChip(col, shown, n) {
     d.appendChild(i);
     return d;
 }
+// ---- 15.12. 18:00 the colour column: one box in the game's ratings cell,
+// built again only when its content changed, put back when the game's
+// re-render (live offers: every second) dropped it
+const COL_D = 20;
+function paintColumn(row, cell, sp, cols, young) {
+    let box = ourChild(row, COL_CLASS);
+    if (!cols.length && !young.length) { if (box) box.remove(); return; }
+    const key = JSON.stringify([cols, young]);
+    if (!box) {
+        box = document.createElement('div');
+        box.className = COL_CLASS;
+        box.style.cssText = 'display:flex;flex-direction:row;align-items:center;flex-shrink:0;pointer-events:none;white-space:nowrap;margin:0 0 0 6px;';
+    }
+    if (box.dataset.k != key) {
+        box.dataset.k = key;
+        box.textContent = '';
+        const step = cols.length >= 3 ? COL_D * 0.72 : COL_D + 1;
+        cols.forEach(([col, shown, n], i) => {
+            const ch = ownChip(COL_D, col, shown, n);
+            if (i) ch.style.marginLeft = `${f2(step - COL_D)}px`;
+            box.appendChild(ch);
+        });
+        if (young.length) {
+            const y = youngLayer(YOUNG_CLASS + 'Col', sp, young, false, YOUNG_H);
+            y.style.position = 'relative';
+            y.style.backgroundColor = '#CDBBA9';
+            y.style.marginLeft = cols.length ? '4px' : '0px';
+            box.appendChild(y);
+        }
+    }
+    if (box.parentNode !== cell) cell.appendChild(box);
+}
 // ---- 15.12. the animal's own chips (colourStyle 'chips'): ~1.05rem, dark
 // 1 px outline for every colour; shows = filled, carries = donut with a
 // light core
@@ -366,15 +402,26 @@ function longText(c) {
 
 const ourChild = (row, cls) => row.querySelector('.' + cls);
 function dropColour(row) {
-    for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
+    for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, COL_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
 }
 // ring, young badge and hover badge of a row
 function paintColour(row, badge, on) {
     const c = badge._colour;
     if (!c) { dropColour(row); return; }
+    // 15.12.: the colour column: the game's ratings cell keeps its own icon;
+    // our chips and the young badge follow it, inline, vertically centred
+    const cell = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? row.querySelector('.MarketAnimalListItem_container.ratings') : null;
+    if (badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle)
+        badgeNote(`Farbspalte: ${cell ? 'gefunden' : 'Fallback Bildecke'} (${onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : 'andere Seite')})`);
+    if (cell) {
+        for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
+        paintColumn(row, cell, c.species, colourList(c.species, c.me), c.young || []);
+    }
+    else {
+        { const n = ourChild(row, COL_CLASS); if (n) n.remove(); }
     const p = portraitOf(row);
     const sp = c.species, cols = colourList(sp, c.me), young = c.young || [];
-    const style = badgeOpts.colourStyle == 'ring' ? 'ring' : 'chips';
+    const style = badgeOpts.colourStyle == 'ring' ? 'ring' : 'chips';   // 'column' without its cell: chips
     let ring = ourChild(row, RING_CLASS), back = ourChild(row, YOUNG_BACK_CLASS), front = ourChild(row, YOUNG_CLASS);
     if (!cols.length && ring) { ring.remove(); ring = null; }
     if (cols.length && !ring) {
@@ -466,6 +513,7 @@ function paintColour(row, badge, on) {
             n.style.top = `${f2(ymid - yh / 2)}px`;
             n.style.opacity = '1';
         }
+    }
     }
     // the hover badge: right of the breeding badge, same height, font and
     // rounding, PZ2 pink with white text; one text node
