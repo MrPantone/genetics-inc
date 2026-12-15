@@ -238,29 +238,33 @@ function ringSvg(cols) {
 // round end), "NN %" behind each chip. Two layers: the sand background behind
 // the ring, chips and numbers in front of it (the back layer holds the same
 // content, invisible, so both have the same width)
-const YOUNG_H = 15;
-function youngChip(col, ghost, n) {
-    const d = disc(YOUNG_H, ghost ? 'transparent' : CREAM);
-    const i = disc(11.8, ghost ? 'transparent' : col);
+// 15.12. (MrPantone: chips look very small): own chips and the young badge
+// grow with the measured picture (k = sticker diameter / 56 px)
+const YOUNG_H = 17;
+function youngChip(col, ghost, n, h) {
+    const q = h / 15;
+    const d = disc(h, ghost ? 'transparent' : CREAM);
+    const i = disc(11.8 * q, ghost ? 'transparent' : col);
     if (!ghost) {
         i.style.borderStyle = 'solid';
-        i.style.borderWidth = '1.2px';
+        i.style.borderWidth = `${f2(1.2 * q)}px`;
         i.style.borderColor = '#2B2118';
-        chipNumber(i, n, col, 7.5);
+        chipNumber(i, n, col, 7.5 * q);
     }
     d.appendChild(i);
     return d;
 }
-function youngLayer(cls, sp, young, ghost) {
+function youngLayer(cls, sp, young, ghost, h) {
+    const q = h / 15;
     const d = document.createElement('div');
     d.className = cls;
-    d.style.cssText = `position:absolute;display:flex;flex-direction:row;align-items:center;height:${YOUNG_H}px;border-radius:${YOUNG_H / 2}px;`
-        + 'padding:0 5px 0 0;box-sizing:border-box;pointer-events:none;white-space:nowrap;';
+    d.style.cssText = `position:absolute;display:flex;flex-direction:row;align-items:center;height:${f2(h)}px;border-radius:${f2(h / 2)}px;`
+        + `padding:0 ${f2(5 * q)}px 0 0;box-sizing:border-box;pointer-events:none;white-space:nowrap;`;
     d.style.backgroundColor = ghost ? '#CDBBA9' : 'transparent';
     young.forEach((y, i) => {
-        d.appendChild(youngChip(chipColour(sp, y.col, '')[0], ghost, y.col));
+        d.appendChild(youngChip(chipColour(sp, y.col, '')[0], ghost, y.col, h));
         const t = document.createElement('div');
-        t.style.cssText = `padding:0 ${i < young.length - 1 ? 4 : 0}px 0 2px;font-size:10px;font-weight:bold;line-height:${YOUNG_H}px;white-space:nowrap;`;
+        t.style.cssText = `padding:0 ${f2((i < young.length - 1 ? 4 : 0) * q)}px 0 ${f2(2 * q)}px;font-size:${f2(10 * q)}px;font-weight:bold;line-height:${f2(h)}px;white-space:nowrap;`;
         t.style.color = ghost ? 'transparent' : '#2B2B2B';
         t.textContent = `${y.pct} %`;
         d.appendChild(t);
@@ -271,8 +275,8 @@ function youngLayer(cls, sp, young, ghost) {
 // ---- chips behind the partner's name in the breeding badge (12.6 px):
 // shows = black ring with the colour; carries = the same with a light core
 function partnerChip(col, shown, n) {
-    const d = disc(12.6, INK), i = shown ? disc(10.8, col) : halfDisc(10.8, col);
-    chipNumber(i, n, col, 8, shown ? 0 : 0.28 * 6.3);
+    const d = disc(14, INK), i = shown ? disc(12.2, col) : halfDisc(12.2, col);
+    chipNumber(i, n, col, 9, shown ? 0 : 0.28 * 7);
     d.appendChild(i);
     return d;
 }
@@ -281,7 +285,7 @@ function partnerChip(col, shown, n) {
 // light core
 // 15.12. (MrPantone: white, cream and beige are not always told apart): the
 // switch number in every chip; carried colours keep a wider light core for it
-const CHIP_D = 17;
+const CHIP_D = 19;   // 0.34 x the picture
 // 15.12. (MrPantone: carrier numbers too small): carried colours are half
 // chips, left half the colour, right half grey-brown (#857A6C, so a white
 // carrier never looks like a full white chip); the number as large as on a
@@ -384,20 +388,24 @@ function paintColour(row, badge, on) {
         if (ring.dataset.k != key || ring.dataset.s != style) {
             ring.dataset.k = key;
             ring.dataset.s = style;
+            // 15.12. (MrPantone: market chips only flashed on hover): a moved
+            // badge (live offers re-render every second) clears the key to
+            // repaint; the chips must then be built again, not left empty
             if (style == 'ring') ring.innerHTML = ringSvg(cols);
-            else { ring.textContent = ''; ring.style.display = 'flex'; ring.style.flexDirection = 'row'; ring.style.alignItems = 'center'; }
+            else { ring.textContent = ''; ring.dataset.c = ''; ring.style.display = 'flex'; ring.style.flexDirection = 'row'; ring.style.alignItems = 'center'; }
         }
     }
     // the young badge: starts 14 px right of the picture's centre, its
     // middle 26 px below it; none when the young get no colour
-    const ykey = JSON.stringify(young);
+    const kk = row._k || 1, yh = YOUNG_H * kk;
+    const ykey = JSON.stringify(young) + '|' + f2(kk);
     if (!young.length || !back || !front || front.dataset.k != ykey) {
         if (back) back.remove();
         if (front) front.remove();
         back = front = null;
         if (young.length) {
-            back = youngLayer(YOUNG_BACK_CLASS, sp, young, true);
-            front = youngLayer(YOUNG_CLASS, sp, young, false);
+            back = youngLayer(YOUNG_BACK_CLASS, sp, young, true, yh);
+            front = youngLayer(YOUNG_CLASS, sp, young, false, yh);
             front.dataset.k = ykey;
             back.style.opacity = '0';
             front.style.opacity = '0';
@@ -415,6 +423,8 @@ function paintColour(row, badge, on) {
     }
     else if (pc) {
         row._colTries = 0;
+        // young badge built for another picture size: again at this size
+        if (Math.abs(pc.k - kk) > 0.02) { row._k = pc.k; if (young.length) setTimeout(() => { if (badge.parentElement) refreshRow(row); }, 0); }
         // young badge: in ring style 14 px right of the picture's centre and
         // 26 px below it; with chips it grows out of the last chip
         let yx = pc.x + 14 * pc.k, ymid = pc.y + 26 * pc.k;
@@ -453,7 +463,7 @@ function paintColour(row, badge, on) {
         for (const n of [back, front]) {
             if (!n) continue;
             n.style.left = `${f2(yx)}px`;
-            n.style.top = `${f2(ymid - YOUNG_H / 2)}px`;
+            n.style.top = `${f2(ymid - yh / 2)}px`;
             n.style.opacity = '1';
         }
     }
