@@ -284,8 +284,8 @@ function youngLayer(cls, sp, young, ghost, h) {
 
 // ---- chips behind the partner's name in the breeding badge (12.6 px):
 // shows = black ring with the colour; carries = the same with a light core
-function partnerChip(col, shown, n) {
-    return ownChip(15, col, shown, n);
+function partnerChip(col, shown, n, hid) {
+    return ownChip(15, col, shown, n, hid);
 }
 // ---- 15.12. 18:00 the colour column: one box in the game's ratings cell,
 // built again only when its content changed, put back when the game's
@@ -534,8 +534,7 @@ function paintColumn(row, geo, sp, cols, young) {
         box.dataset.k = key;
         box.textContent = '';
         list.forEach(([col, shown, n, hid], i) => {
-            const ch = ownChip(d, col, shown, n);
-            if (hid) ch.style.opacity = '0.55';
+            const ch = ownChip(d, col, shown, n, hid);
             if (i) ch.style.marginLeft = `${f2(step - d)}px`;
             box.appendChild(ch);
         });
@@ -615,12 +614,17 @@ function halfDisc(size, col) {
 // 15.12. 18:14 (MrPantone's market screenshot: carriers came out as full
 // chips): the engine drew no arc paths, so the left half is a polygon
 const HALF_PTS = (() => { const a = []; for (let i = 0; i <= 24; i++) { const t = Math.PI / 2 + Math.PI * i / 24; a.push(`${(20 + 17 * Math.cos(t)).toFixed(2)},${(20 - 17 * Math.sin(t)).toFixed(2)}`); } return a.join(' '); })();
-function chipSvg(col, shown) {
-    const body = shown ? `<circle cx="20" cy="20" r="17" fill="${col}"/>`
-        : `<circle cx="20" cy="20" r="17" fill="${HALF}"/><polygon points="${HALF_PTS}" fill="${col}"/>`;
+// 15.12. 19:12 (MrPantone: rather fade outline and number than half grey):
+// carriers are a whole chip in their colour with the outline at 30 % and the
+// number at 35 % (ownChip); a hidden AA (a lower AA covers it) a whole chip
+// with a dashed outline (4 dashes)
+function chipSvg(col, shown, hid) {
+    const ring = shown && hid ? 'stroke-opacity="1" stroke-dasharray="17.7 9"'
+        : `stroke-opacity="${shown ? 0.7 : 0.3}"`;
     return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="100%" height="100%">'
-        + '<circle cx="20" cy="21.6" r="17.6" fill="#000000" fill-opacity="0.22"/>' + body
-        + '<circle cx="20" cy="20" r="17" fill="none" stroke="#2B2B2B" stroke-opacity="0.7" stroke-width="2.6"/>'
+        + (shown ? '<circle cx="20" cy="21.6" r="17.6" fill="#000000" fill-opacity="0.22"/>' : '')
+        + `<circle cx="20" cy="20" r="17" fill="${col}"/>`
+        + `<circle cx="20" cy="20" r="17" fill="none" stroke="#2B2B2B" ${ring} stroke-width="2.6"/>`
         + '<ellipse cx="14" cy="12.5" rx="7.5" ry="4.6" fill="#FFFFFF" fill-opacity="0.35" transform="rotate(-32 14 12.5)"/></svg>';
 }
 function mixHex(a, b) {
@@ -628,13 +632,14 @@ function mixHex(a, b) {
     const p = h(a), q = h(b);
     return '#' + p.map((v, i) => Math.round((v + q[i]) / 2).toString(16).padStart(2, '0')).join('');
 }
-function ownChip(d, col, shown, n) {
+function ownChip(d, col, shown, n, hid = false) {
     const o = document.createElement('div');
     o.style.cssText = `position:relative;flex-shrink:0;width:${f2(d)}px;height:${f2(d)}px;`;
-    o.innerHTML = chipSvg(col, shown);
+    o.innerHTML = chipSvg(col, shown, hid);
     const t = document.createElement('div');
     t.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(d)}px;height:${f2(d)}px;display:flex;align-items:center;justify-content:center;`;
-    chipNumber(t, n, shown ? col : mixHex(col, HALF), d * 0.58, 0);
+    chipNumber(t, n, col, d * 0.58, 0);
+    if (!shown) t.style.opacity = '0.35';
     o.appendChild(t);
     return o;
 }
@@ -663,7 +668,7 @@ function paintBadge(badge, on) {
     const box = document.createElement('div');
     box.className = PCHIPS_CLASS;
     box.style.cssText = 'display:flex;flex-direction:row;align-items:center;padding:0 0 0 3px;';
-    chips.forEach(([col, shown, n]) => { const ch = partnerChip(col, shown, n); ch.style.marginRight = '1.4px'; box.appendChild(ch); });
+    chips.forEach(([col, shown, n, hid]) => { const ch = partnerChip(col, shown, n, hid); ch.style.marginRight = '1.4px'; box.appendChild(ch); });
     badge.appendChild(part(t.slice(0, split)));
     badge.appendChild(box);
     badge.appendChild(part(t.slice(split)));
