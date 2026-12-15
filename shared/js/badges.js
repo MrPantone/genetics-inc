@@ -354,11 +354,27 @@ let intOn = false, intTried = '', intWhy = '';
 const INT_W = 4.2;   // 18:26 (MrPantone: springboks with 4 colours were cramped)
 function remPx() { return parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 18; }
 function nextGame(e) { let n = e && e.nextElementSibling; while (n && isOurNode(n)) n = n.nextElementSibling; return n; }
+// 15.12. 18:47 (MrPantone: "Colour" still sat inside Maturity's header box):
+// the header columns are the children of the one element that holds both the
+// maturity and the rating column (each a box with label and filter button);
+// ours goes between those two children, never inside one
+function headPair(head) {
+    const m = [...head.querySelectorAll('.maturityTab')].filter(e => !isOurNode(e));
+    const r = [...head.querySelectorAll('.ratingsTab')].filter(e => !isOurNode(e));
+    if (!m.length || !r.length) return null;
+    let box = m[0].parentNode;
+    while (box && box !== head.parentNode && !box.contains(r[0])) box = box.parentNode;
+    if (!box || box === head.parentNode) return null;
+    const kid = el => { let k = el; while (k && k.parentNode !== box) k = k.parentNode; return k; };
+    const a = kid(m[0]), rr = kid(r[0]);
+    return a && rr && a !== rr ? { a, r: rr } : null;
+}
+const domPath = e => { const out = []; for (let n = e, i = 0; n && i < 5; n = n.parentNode, i++) out.push(String(n.className || n.nodeName).split(/\s+/).slice(0, 3).join('.')); return out.join(' < '); };
 function intPairs() {
     const head = listHead();
     const out = [];
-    const ht = head && [...head.querySelectorAll('[class*="_tab"]')].find(e => /\bratingsTab\b/.test(e.className) && !isOurNode(e));
-    if (ht) out.push({ r: ht, a: prevGame(ht), head: true });
+    const hp = head && headPair(head);
+    if (hp) out.push({ r: hp.r, a: hp.a, head: true });
     visRows().forEach(row => {
         const r = row.querySelector('.MarketAnimalListItem_container.ratings');
         if (r) out.push({ r, a: prevGame(r), head: false });
@@ -372,6 +388,10 @@ function intApply(p, w) {
         c.className = CELL_CLASS;
         c.style.cssText = `flex:0 0 ${f2(w)}px;display:flex;flex-direction:row;align-items:center;justify-content:${p.head ? 'flex-start' : 'flex-start'};overflow:hidden;`;
         p.r.parentNode.insertBefore(c, p.r);
+        if (p.head) {
+            c.style.alignSelf = 'stretch';
+            c.style.justifyContent = 'center';
+        }
     }
     if (p.a && !p.a._blBasis) {
         const b = parseFloat(window.getComputedStyle(p.a).flexBasis);
@@ -416,9 +436,12 @@ function colIntegrate() {
     if (Math.abs(hp.r.parentNode.getBoundingClientRect().width - before.hw) > 2) miss.push('Kopfbreite');
     for (const [h, r, n] of [[hp.a, row0.a, 'Reife'], [hc, rc, 'Farbe'], [hp.r, row0.r, 'Rating']])
         if (!h || !r || Math.abs(L(r) - L(h) - before.dx) > 2) miss.push(n + ' versetzt');
+    // the maturity box (label and filter) ends before our header cell starts
+    if (hc && Math.max(...[...hp.a.querySelectorAll('*')].map(e => e.getBoundingClientRect()).filter(r => r.width > 0).map(r => r.right), hp.a.getBoundingClientRect().right) > L(hc) + 2) miss.push('Reife-Kopf ragt in Farbe');
+    if (hc && hc.parentNode !== hp.a.parentNode) miss.push('Farbe-Kopf nicht neben Reife');
     const ow = rc ? rc.getBoundingClientRect().width : 0;
     if (ow < w - 2) miss.push(`Farbe nur ${Math.round(ow)} px`);
-    if (miss.length) { colRevert(miss.join(', ')); return; }
+    if (miss.length) { colRevert(miss.join(', ') + ' | Kopf: ' + domPath(hp.a) + ' | Zeile: ' + domPath(row0.a)); return; }
     intOn = true;
     badgeNote(`Farbspalte integriert (${page}, ${Math.round(w)} px)`);
 }
