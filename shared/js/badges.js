@@ -507,7 +507,7 @@ function paintColumn(row, geo, sp, cols, young) {
     // side, 3 a triangle, 4 a square, 5+ on a circle; smaller (down to 10 px)
     // where the cell is too small, never clipped
     const li0 = row.querySelector('.MarketAnimalListItem_listRoot') || row;
-    const lh = li0.getBoundingClientRect().height;
+    const lh = li0.offsetHeight || li0.getBoundingClientRect().height;   // layout height, not cut by the list's scroll
     const H = lh < 40 ? 56 : Math.max(16, Math.min(64, lh * 0.85));   // < 40: not laid out yet
     const list = cols, fig = chipFigure(list.length, span.w, H);
     const key = JSON.stringify([list, fig]);
@@ -535,7 +535,13 @@ function paintColumn(row, geo, sp, cols, young) {
     const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
     const li = row.querySelector('.MarketAnimalListItem_listRoot') || row, lr = li.getBoundingClientRect();
     const left = `${f2(span.x + Math.max(0, (span.w - fig.w) / 2) - rr.left - (ref.clientLeft || 0))}px`;
-    const top = `${f2(lr.top + lr.height / 2 - d / 2 - rr.top - (ref.clientTop || 0))}px`;
+    // 16.12. 00:26 (MrPantone: after scrolling the first row's chip sat above
+    // its row): the row's place from the layout offsets (not cut by the
+    // list's scroll edge), the screen rect only as a fallback
+    let y = 0, e = li;
+    while (e && e !== ref) { y += e.offsetTop; e = e.offsetParent; }
+    const mid = e === ref ? y + li.offsetHeight / 2 : lr.top + lr.height / 2 - rr.top - (ref.clientTop || 0);
+    const top = `${f2(mid - d / 2)}px`;
     if (box.style.left != left) box.style.left = left;
     if (box.style.top != top) box.style.top = top;
 }
