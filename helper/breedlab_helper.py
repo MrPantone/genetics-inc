@@ -54,7 +54,7 @@ import chainlearn as CL
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.10.7"
+VERSION = "1.10.8"
 # 1.10.5 (16.12., MrPantone: after quitting, the game's crash reporter keeps the
 # old PlanetZoo2.exe alive for minutes): a second game process = the new
 # game; the helper leaves the old one at once
@@ -915,6 +915,8 @@ class Helper:
                 if not found or len(found[1]) < LEARN_MIN_ANIMALS:
                     return
                 table = found[0]
+                if base == self.exe_base:
+                    self.table = table     # 1.10.8: read directly until a chain works
             if len(self._table_at(read, table)) < LEARN_MIN_ANIMALS:
                 return
             say(f"Zeigerkette lernen (Tiertabelle bei {table:#x}, Build {self.exe_stamp}): Suche im Hintergrund ...")
@@ -1023,7 +1025,16 @@ class Helper:
                 self.table = animals[0].address
                 say(f"animal table at {self.table:#x}: {len(animals)} animals (Zeigerkette)")
         elif GENETICSINC:
-            animals = []                   # Genetics Inc.: park colours only through the chain
+            # 16.12. 1.10.8 (MrPantone: no colour chips in the park's animal list
+            # since the game update): the chain from the old build no longer
+            # hits and learning finds none; the table the learning's own search
+            # found is read directly until a chain works again
+            animals = T.read_table(read, self.table) if self.table else []
+            if len(animals) < 10:
+                animals = []
+            elif not getattr(self, "said_direct", 0) == self.table:
+                self.said_direct = self.table
+                say(f"animal table at {self.table:#x}: {len(animals)} animals (direkt, ohne Zeigerkette)")
             if self.chain_ok != self.exe_stamp:
                 self._learn("table", read, handle, None)   # 1.9.0: find a chain for this build
         elif self.exe_stamp and self.chain_ok == self.exe_stamp:
