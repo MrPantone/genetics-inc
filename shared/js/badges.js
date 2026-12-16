@@ -482,8 +482,10 @@ function alignLog(hp, row0) {
     if (key == alignMemo) return;
     alignMemo = key;
     setTimeout(() => {
-        badgeNote(`Columns header (${headPage(listHead())}): ${cells(hb).join(' | ')}`);
-        badgeNote(`Columns row (${headPage(listHead())}): ${cells(rb).join(' | ')}`);
+        // the log cuts long lines: four cells a line
+        const out = (what, cs) => { for (let i = 0; i < cs.length; i += 4) badgeNote(`Columns ${what} (${headPage(listHead())}) ${i / 4 + 1}: ${cs.slice(i, i + 4).join(' | ')}`); };
+        out('header', cells(hb));
+        out('row', cells(rb).filter(x => !/portrait|newTag|Sticker|labelContainer/i.test(x)));
     }, 400);
 }
 function gapGeo(p) {
@@ -940,7 +942,8 @@ function paintColour(row, badge, on) {
     hv._out = false;
     const head = badge.dataset.long || badge.dataset.short || '';
     const key = JSON.stringify([head, c.me, c.partner, c.young, c.youngCarry, c.partnerName, c.animalName]);
-    if (hv.dataset.k != key) { hv.dataset.k = key; hoverCard(hv, c, head, badge); }
+    const k2 = key + (badge ? getComputedStyle(badge).backgroundColor : '');
+    if (hv.dataset.k != k2) { hv.dataset.k = k2; hoverCard(hv, c, head, badge); }
     hv.style.display = 'flex';
     placeHover(hv, badge, row, 0);
 }
@@ -970,10 +973,17 @@ function hoverCard(hv, c, head, badge) {
     // looks as if the badge opened up
     if (head) {
         const bs = badge ? getComputedStyle(badge) : null;
-        const h = el(`white-space:nowrap;margin-bottom:3px;font-weight:bold;color:${bs ? bs.color : '#B04A63'};font-size:${bs ? bs.fontSize : '13px'};`, head);
+        // 16.12. 01:53 (MrPantone: white on cream was unreadable): with the
+        // badge's own fill, padding and rounding
+        const fill = bs && bs.backgroundColor && !/rgba\(0, 0, 0, 0\)|transparent/.test(bs.backgroundColor) ? bs.backgroundColor : '#3D6E8C';
+        const h = el(`white-space:nowrap;margin-bottom:4px;font-weight:bold;align-self:flex-start;color:${bs ? bs.color : '#FFFFFF'};font-size:${bs ? bs.fontSize : '13px'};`
+            + `background-color:${fill};padding:${bs ? bs.padding : '1px 6px'};border-radius:${bs ? bs.borderRadius : '8px'};`, head);
         h.className = 'head';
         hv.appendChild(h);
+        // 16.12. 01:53 (MrPantone): outlined in the badge's colour too
+        hv.style.border = `2px solid ${fill}`;
     }
+    else hv.style.border = '2px solid #C9B79C';
     const line = label => {
         const l = el('display:flex;flex-direction:row;align-items:center;min-height:27px;margin-top:2px;');
         l.appendChild(el('width:58px;flex-shrink:0;font-size:12px;font-weight:bold;color:#8A7C6C;white-space:nowrap;', label));
@@ -1014,7 +1024,9 @@ function placeHover(hv, badge, row, n) {
     if (br.width > 0 && h > 0 && hv._row === row) {
         const hd = hv.querySelector('.head');
         const ox = hd ? hd.offsetLeft : 10, oy = hd ? hd.offsetTop : 6;
-        const left = Math.max(4, br.left - ox);
+        // 16.12. 01:53 (MrPantone: the card hid species and name): it opens
+        // right of the name lines, the badge's strip moving over with it
+        const left = Math.max(4, Math.max(br.left, nameRight(row) + 10) - ox);
         const cb = clipBottom(row);
         const down = br.top - oy + h <= cb || br.bottom + oy - h < Math.max(clipTop(row), 0);
         const top = down ? br.top - oy : br.bottom + oy - h;
@@ -1071,8 +1083,11 @@ let tipMoved = false;
 function moveGameTip() {
     const tips = [...document.querySelectorAll('.Tooltip_root')].filter(t => { const r = t.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
     const arrows = [...document.querySelectorAll('.TooltipArrow_root')].filter(t => { const r = t.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
-    const box = el => el.parentElement && el.parentElement.style.position == 'absolute' ? el.parentElement : el;
-    const tx = el => parseFloat((box(el).style.transform.match(/translateX\((-?[\d.]+)px\)/) || [])[1]) || 0;
+    // 16.12. 01:53 (MrPantone: still mid-row although logged as moved): the
+    // Constraint box IS the tooltip, and its pop-in animation owns
+    // 'transform': the shift goes into margin-left, which nobody else sets
+    const box = el => el;
+    const tx = el => parseFloat(el.style.marginLeft) || 0;
     if (!hoverRow || !onMarketScreen() || !tips.length) return;
     const price = hoverRow.querySelector('.MarketAnimalListItem_price');
     if (!price) return;
@@ -1089,9 +1104,12 @@ function moveGameTip() {
         // the box stays inside the window; the arrow follows the price
         const maxRight = (window.innerWidth || 1e9) - 8;
         const boxShift = Math.min(want, maxRight - (r.right - cur));
-        if (Math.abs(boxShift - cur) >= 1) box(t).style.transform = `translateX(${f2(boxShift)}px)`;
-        if (a && Math.abs(want - tx(a)) >= 1) box(a).style.transform = `translateX(${f2(want)}px)`;
-        if (!tipMoved) { tipMoved = true; badgeNote(`Tooltip verschoben (${String(t.className).trim()}, by ${Math.round(want)} px to the price button)`); }
+        if (Math.abs(boxShift - cur) >= 1) box(t).style.marginLeft = `${f2(boxShift)}px`;
+        if (a && Math.abs(want - tx(a)) >= 1) box(a).style.marginLeft = `${f2(want)}px`;
+        if (!tipMoved) {
+            tipMoved = true;
+            setTimeout(() => { const q = t.getBoundingClientRect(); badgeNote(`Tooltip verschoben (${String(t.className).trim().slice(0, 60)}; parent ${String(t.parentElement && t.parentElement.className).slice(0, 40)}; by ${Math.round(want)} px; now ${Math.round(q.left)}-${Math.round(q.right)}, price ${Math.round(pr.left)}-${Math.round(pr.right)})`); }, 200);
+        }
     }
 }
 
@@ -1123,6 +1141,17 @@ function fill(badge, text, split = -1) {
 
 // 06.12. (MrPantone: the first row's badge was cut off): the list clips at its
 // top edge; a row right below that edge keeps its badge inside the row
+function nameRight(row) {
+    const lc = row.querySelector('.ListItem_labelContainer');
+    if (!lc) return 0;
+    let r = 0;
+    for (const e of lc.querySelectorAll('*')) {
+        if (e.children.length || isOurNode(e) || !(e.textContent || '').trim()) continue;
+        const q = e.getBoundingClientRect();
+        if (q.width > 0) r = Math.max(r, q.right);
+    }
+    return r;
+}
 function clipBottom(row) {
     for (let n = row.parentElement; n && n != document.body; n = n.parentElement) {
         const ov = getComputedStyle(n).overflowY;
@@ -1481,8 +1510,14 @@ function colHover(on) {
         b.style.cssText = `position:absolute;top:0px;height:100%;z-index:1;pointer-events:none;left:${f2(g.x - lr.left - (li.clientLeft || 0))}px;width:${f2(g.w)}px;`;
         b.style.backgroundColor = 'rgba(224,90,130,0.2)';
         li.appendChild(b);
+        // 16.12. 01:52 (MrPantone's screenshot: the band sat ~20 px right of
+        // the column): where it really landed is measured and taken back
+        const q = b.getBoundingClientRect(), d = g.x - q.left;
+        if (Math.abs(d) > 0.5) b.style.left = `${f2(parseFloat(b.style.left) + d)}px`;
+        if (!colHovNoted) { colHovNoted = true; badgeNote(`Colour column hover: band at ${Math.round(q.left)}, column at ${Math.round(g.x)}, corrected by ${Math.round(d)} px`); }
     }
 }
+let colHovNoted = false;
 let headMemo = '';
 function colHeader(lh) {
     const hp = headPair(lh);
