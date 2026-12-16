@@ -782,7 +782,7 @@ function paintBadge(badge, on) {
     // 16.12. 09:58 (MrPantone: the first row's badge is often empty): the badge
     // at the list's top edge is written anew on every paint (the UI engine
     // skips painting its text now and then), and an empty one is logged
-    const edge = badge.style.top == '1px';
+    const edge = badge.style.top == '3px';
     if (!t && !badge._emptyNoted) { badge._emptyNoted = true; const r = rowOf(badge); badgeNote(`Badge empty: ${r && r._bl ? r._bl.name : '?'} (no text for it: short '${badge.dataset.short || ''}', long '${(badge.dataset.long || '').slice(0, 30)}')`); }
     if (!edge && badge._pk == key && (has == !!es.length) && badge.firstChild && badge.firstChild.nodeValue == t) return;
     badge._pk = key;
@@ -1014,8 +1014,10 @@ function hoverCard(hv, c, head, badge) {
         // 16.12. 01:53 (MrPantone: white on cream was unreadable): with the
         // badge's own fill, padding and rounding
         const fill = bs && bs.backgroundColor && !/rgba\(0, 0, 0, 0\)|transparent/.test(bs.backgroundColor) ? bs.backgroundColor : '#3D6E8C';
-        const h = el(`white-space:nowrap;margin:0px;font-weight:bold;align-self:flex-start;color:${bs ? bs.color : '#FFFFFF'};font-size:${bs ? bs.fontSize : '13px'};`
-            + `background-color:${fill};padding:${bs ? bs.padding : '1px 6px'};border-radius:${bs ? bs.borderRadius : '8px'};`, head);
+        // 16.12. 10:00 (MrPantone: the strip came up large, dark on a highlight):
+        // its own fixed look, the badge's size and fill, never selectable
+        const h = el(`white-space:nowrap;margin:0px;font-weight:bold;align-self:flex-start;color:#FFFFFF;font-size:${badgeOpts.size || 11}px;line-height:normal;`
+            + `background-color:${fill};padding:0px 7px;border-radius:8px;user-select:none;-webkit-user-select:none;`, head);
         h.className = 'head';
         hv.appendChild(h);
         // 16.12. 01:53 (MrPantone): outlined in the badge's colour too
@@ -1260,7 +1262,9 @@ function badgeTop(row, badge) {
     if (!(r.height > 0)) return keep;
     const c = clipTop(row);
     if (c <= -1e9) return '-2px';
-    return r.top - 3 < c ? '1px' : '-2px';
+    // 16.12. 10:00 (MrPantone: the first row's badge is often empty): 3 px below
+    // the list's top edge instead of 1 px
+    return r.top - 3 < c ? '3px' : '-2px';
 }
 
 // the listing a row of the game's list shows, or null
@@ -1420,7 +1424,7 @@ export function decorate(listings, pick = badgeFor) {
         // 06.12. (MrPantone: the top row's badge still came up empty): the game's
         // UI engine sometimes skips painting the text of a badge right at the
         // list's top edge; write it again a moment later, once per text
-        if (top == '1px' && badge._kicked != badge.dataset.t) {
+        if (top == '3px' && badge._kicked != badge.dataset.t) {
             badge._kicked = badge.dataset.t;
             setTimeout(() => { if (badge.parentElement) { badge.textContent = ''; refreshRow(row); } }, 80);
             setTimeout(() => { if (badge.parentElement) { badge.textContent = ''; refreshRow(row); } }, 400);
@@ -1617,8 +1621,16 @@ function sortSet() {
 function sortClick(e) {
     e.stopPropagation();
     e.preventDefault();
+    // 16.12. 10:00 (MrPantone: not every click changes the column): one click
+    // is one step, a second event of the same click (within 250 ms) is dropped
+    const now = Date.now();
+    if (now - sortClickAt < 250) return;
+    sortClickAt = now;
+    const was = !sortOn ? 'off' : (sortDir > 0 ? 'up' : 'down');
     try { sortStep(); } catch (x) { badgeNote(`Colour sort: error ${String((x && x.message) || x)}`); try { sortOff(''); } catch (y) { /* nothing more */ } }
+    badgeNote(`Colour header click: ${was} -> ${!sortOn ? 'off' : (sortDir > 0 ? 'up' : 'down')}`);
 }
+let sortClickAt = 0;
 // 16.12. 09:50 (MrPantone's market: after our sort a click on Mablevi's row
 // selected Erikas, the animal of that row in the game's own order; the same
 // in the storage, Iyapo -> Uwimana): the game selects by its own order, a
@@ -1642,7 +1654,7 @@ function sortStep() {
     const why = sortSet();
     if (why) { sortOn = true; sortOff(''); badgeNote(`Colour sort: not possible (${why})`); return; }
     sortOn = true;
-    sortRows = rowsKey([...document.querySelectorAll(ROW_SELECTOR)]);
+    sortRows = '';
     sortButtonState();
 }
 // a state class (hovered, toggled, filtersApplied) on an element and on all
@@ -1820,7 +1832,13 @@ function sortKeep() {
     if (!sortOn) return;
     if (onMarketScreen()) {
         const rows = [...document.querySelectorAll(ROW_SELECTOR)];
-        if (!rows.length || rowsKey(rows) != sortRows) sortOff('new page or filter');
+        // 16.12. 10:00 (log: 'off (new page or filter)' right after our own
+        // rebuild): new rows are compared only once they carry their badges
+        if (!rows.length) return;
+        if (rows.some(r => !r.querySelector('.' + BADGE_CLASS))) return;
+        const k = rowsKey(rows);
+        if (!sortRows) { sortRows = k; return; }
+        if (k != sortRows) sortOff('new page or filter');
         return;
     }
     if (!onStorageScreen()) { sortOff('left the list'); return; }
