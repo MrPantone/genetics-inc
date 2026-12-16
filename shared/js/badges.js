@@ -1288,7 +1288,7 @@ function badgeTop(row, badge) {
 // the row must also show the listing's species, and come from the same
 // list (market rows: offers, storage rows: storage animals)
 const twiceSeen = new Set();
-let reusedN = 0;
+let reusedN = 0, dupN = 0;
 export function listingOfRow(row, byName, taken = null) {
     const text = rowText(row);
     const fromList = onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : '');
@@ -1391,7 +1391,7 @@ export function decorate(listings, pick = badgeFor) {
     if (sortOn || lookTouched.size) try { sortLook(); } catch (e) { badgeError(e, null); }
     // longest names first, so "Ali" does not match the row of "Alina"
     const byName = listings.filter(x => x.name).sort((a, b) => b.name.length - a.name.length);
-    const taken = new Set();
+    const taken = new Set(), rowOfL = new Map();
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
         let l = null;
         try { l = listingOfRow(row, byName, taken); } catch (e) { l = null; }
@@ -1401,6 +1401,8 @@ export function decorate(listings, pick = badgeFor) {
         // shows that animal's name and species and the listing is still offered
         if (l && row._bl && row._bl !== l && reusedN < 20) { reusedN++; badgeNote(`Colour chips: row reused ${row._bl.name} -> ${l.name}`); }
         if (l) row._bl = l;
+        // 16.12. 12:00: check only: two rows on one listing would show the same badge twice
+        if (l) { const o = rowOfL.get(l); if (o && o !== row && dupN < 10) { dupN++; badgeNote(`Row map duplicate: ${l.name} in two rows (${rowText(o).slice(0, 30)} | ${rowText(row).slice(0, 30)})`); } rowOfL.set(l, row); }
         else if (row._bl) {
             const p = row._bl, o = listings.find(x => x === p || (p.id != null && x.id === p.id && x.source == p.source && x.name == p.name));
             const t = o && !(taken && taken.has(o)) ? rowText(row).toLowerCase() : '';
