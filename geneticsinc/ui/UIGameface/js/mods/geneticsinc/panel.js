@@ -139,18 +139,29 @@ function takeSettings(text) {
     apply();
 }
 
+// 16.12. (MrPantone: settings not kept): known once Lua answered with the
+// kept settings; until then nothing is saved (a save from the defaults
+// replaced the kept settings), changes made meanwhile are put on top
+let known = false;
+const touched = {};
+function save() {
+    // only what differs from the defaults (printable ASCII for the save)
+    const diff = {};
+    for (const k of Object.keys(DEFAULTS)) if (settings[k] !== DEFAULTS[k]) diff[k] = settings[k];
+    send('GeneticsInc_UI_SetSettings', JSON.stringify(diff));
+}
 let saveTimer = null;
-function changed(what) {
+function changed(what, key) {
     apply();
     render();
-    if (saveTimer) clearTimeout(saveTimer);
-    saveTimer = setTimeout(() => {
-        saveTimer = null;
-        // only what differs from the defaults (printable ASCII for the save)
-        const diff = {};
-        for (const k of Object.keys(DEFAULTS)) if (settings[k] !== DEFAULTS[k]) diff[k] = settings[k];
-        send('GeneticsInc_UI_SetSettings', JSON.stringify(diff));
-    }, 800);
+    if (!known) {
+        if (key) touched[key] = settings[key];
+        else for (const k of Object.keys(DEFAULTS)) touched[k] = settings[k];
+    }
+    else {
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(() => { saveTimer = null; save(); }, 800);
+    }
     if (what) log('Setting changed: ' + what);
 }
 
@@ -179,7 +190,7 @@ function row(label, ...right) {
 function toggle(label, key) {
     return row(label, pill(settings[key] ? M('On') : M('Off'), settings[key], () => {
         settings[key] = !settings[key];
-        changed(`${label} ${settings[key] ? 'on' : 'off'}`);
+        changed(`${label} ${settings[key] ? 'on' : 'off'}`, key);
     }));
 }
 function stepper(label, key, step, lo, hi, unit) {
@@ -189,7 +200,7 @@ function stepper(label, key, step, lo, hi, unit) {
         const v = Math.max(lo, Math.min(hi, settings[key] + d));
         if (v == settings[key]) return;
         settings[key] = v;
-        changed(`${label} ${v}${unit}`);
+        changed(`${label} ${v}${unit}`, key);
     });
     box.appendChild(btn('-', -step));
     box.appendChild(el('div', 'width:46px;text-align:center;font-weight:bold;font-size:13px;', `${settings[key]}${unit}`));
@@ -202,7 +213,7 @@ function choice(label, key, options) {
         const p = pill(text, settings[key] == v, () => {
             if (settings[key] == v) return;
             settings[key] = v;
-            changed(`${label}: ${text}`);
+            changed(`${label}: ${text}`, key);
         });
         p.style.marginLeft = '4px';
         box.appendChild(p);
@@ -414,10 +425,25 @@ export function mountPanel(opts) {
         if (open && tab == 'log') send('GeneticsInc_UI_GetLog', 1);
     }, 1000);
     send('GeneticsInc_UI_Hello', 1);
+    // until the kept settings came: ask every 3 s
+    let asked = 0;
+    setInterval(() => {
+        if (!known && ++asked % 3 == 0) send('GeneticsInc_UI_Hello', 1);
+    }, 1000);
 }
 
 engine.on('GeneticsInc_UI_Settings', text => {
+    // "!wait": the player profile is not loaded yet, ask again (see known)
+    if (String(text || '') == '!wait') return;
     takeSettings(text);
+    if (!known) {
+        known = true;
+        if (Object.keys(touched).length) {
+            Object.assign(settings, touched);
+            apply();
+            save();
+        }
+    }
     render();
 });
 engine.on('GeneticsInc_UI_LogData', takeLog);

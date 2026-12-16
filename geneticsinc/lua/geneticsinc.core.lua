@@ -523,6 +523,9 @@ Core._OnFrontendReady = function(self, oUI)
 	end)
 	listen(oUI, "GeneticsInc_FE_BeaconTick", 1, function()
 		beat()
+		-- 16.12.: settings changed in the trade hub reach the player save
+		-- without a trip back to the park (at most every 30 s)
+		pcall(self.FlushStore, self)
 	end)
 	-- 06.12.: the mailbox alone, every 0.5 s (cheap: header only until a new SEQ)
 	listen(oUI, "GeneticsInc_FE_MailPeek", 1, function()
@@ -630,6 +633,7 @@ Core.FlushStore = function(self)
 	self.nStoreSavedAt = nNow
 	local bOk = pcall(function() api.save.RequestSaveMainPlayer() end)
 	self.sStoreLast = "player save " .. (bOk and "requested" or "request failed")
+	self:Log("Settings written to the player save" .. (bOk and "" or " (request failed)"))
 end
 
 Core.StoreRead = function(self)
@@ -700,7 +704,7 @@ Core.Settings = function(self)
 		local bOk, sText, sStatus = pcall(self.StoreRead, self)
 		if bOk and sStatus ~= "noplayer" then
 			self.sSettings = sText or ""
-			self:Log("Settings " .. (sText ~= "" and "loaded" or "not saved yet, using defaults"))
+			self:Log("Settings " .. (sText ~= "" and ("loaded: " .. sText) or "not saved yet, using defaults"))
 		end
 		return bOk and sText or ""
 	end
@@ -886,8 +890,13 @@ end
 -- page events both pages share (argument counts must match park.js / geneticsinc.js)
 Core._OnPageReady = function(self, oUI, sWhere)
 	self:Log((sWhere == "park" and "Park page" or "Trade hub page") .. " ready")
+	-- 16.12. (MrPantone: settings not kept): before the player profile is
+	-- loaded (the trade page starts with the game) the answer is "!wait" and
+	-- the page asks again; it used to get "" and kept the defaults for the
+	-- whole session, and a change there saved over the kept settings
 	listen(oUI, "GeneticsInc_UI_Hello", 1, function()
-		sendTo(oUI, "GeneticsInc_UI_Settings", self:Settings())
+		local sText = self:Settings()
+		sendTo(oUI, "GeneticsInc_UI_Settings", self.sSettings ~= nil and sText or "!wait")
 	end)
 	listen(oUI, "GeneticsInc_UI_SetSettings", 1, function(sJSON)
 		sJSON = tostring(sJSON or "")

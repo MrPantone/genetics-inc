@@ -66,6 +66,11 @@ check("another mod's page left alone", lua.eval("other.sViewAddress"), "coui://U
 lua.execute('package.loaded["breedlab.core"] = { sOverlayState = "mapped", bProbeOk = true }; h2 = newUI("coui://UIGameface/HUD.html"); Core:_TakeOverHUD(h2); package.loaded["breedlab.core"] = nil')
 check("steps aside for BreedLab", lua.eval("h2.sViewAddress"), "coui://UIGameface/HUD.html")
 
+# 16.12.: no player profile yet (trade page at game start) -> "!wait", nothing cached
+lua.execute('local G = package.loaded["database.gamedatabase"]; G.GetPlayerKey = function() return 0 end; hud.L.GeneticsInc_UI_Hello(1)')
+check("no profile yet: page waits", lua.eval('lastSent(hud, "GeneticsInc_UI_Settings")'), "!wait")
+check("no profile yet: nothing cached", lua.eval('Core.sSettings == nil'), True)
+lua.execute('package.loaded["database.gamedatabase"].GetPlayerKey = function() return 7 end')
 lua.execute('hud.L.GeneticsInc_UI_Hello(1)')
 check("no settings yet", lua.eval('lastSent(hud, "GeneticsInc_UI_Settings")'), "")
 lua.execute('fe = newUI("x"); Core.oFEUI = fe; hud.L.GeneticsInc_UI_SetSettings(\'{"minScore":20}\')')
@@ -75,6 +80,10 @@ lua.execute('hud.L.GeneticsInc_UI_SetSettings("not json")')
 check("bad settings refused", lua.eval('player.data.GeneticsInc.P1'), '{"minScore":20}')
 lua.execute('Core.sSettings = nil; hud.L.GeneticsInc_UI_Hello(1)')
 check("kept settings read back", lua.eval('lastSent(hud, "GeneticsInc_UI_Settings")'), '{"minScore":20}')
+# 16.12.: the trade page's tick writes the player save too (30 s apart)
+lua.execute('saves = 0; api.save = api.save or {}; api.save.RequestSaveMainPlayer = function() saves = saves + 1 end')
+lua.execute('Core.nStoreSavedAt = nil; Core.bStorePending = true; T = 100; Core:FlushStore(); Core.bStorePending = true; T = 110; Core:FlushStore()')
+check("player save requested once in 30 s", lua.eval('saves'), 1)
 
 lua.execute('T = 130; hud.L.GeneticsInc_UI_Log("Market page: 20 animals"); hud.L.GeneticsInc_UI_Log("Market page: 20 animals"); hud.L.GeneticsInc_UI_GetLog(1)')
 text = lua.eval('lastSent(hud, "GeneticsInc_UI_LogData")')
