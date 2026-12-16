@@ -597,7 +597,11 @@ function paintColumn(row, geo, sp, cols, young) {
     const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
     const li = row.querySelector('.MarketAnimalListItem_listRoot') || row, lr = li.getBoundingClientRect();
     const at = gapOn && mat0 && mat0._blGap ? offsetIn(mat0, ref) : null;
-    const left = at ? `${f2(at.x - padL(ref) + cellEnd(mat0) + colGap + Math.max(0, (INT_W * remPx() - colGap - fig.w) / 2))}px`
+    // 16.12. 12:05 (MrPantone's video: chips now left, now right, not in the
+    // column): the market rows have no gap of their own, the chips were
+    // centred in the whole free space; now always under our header
+    const hc = headCol(ref);
+    const left = hc ? `${f2(hc.x + Math.max(0, (hc.w - fig.w) / 2))}px` : at ? `${f2(at.x - padL(ref) + cellEnd(mat0) + colGap + Math.max(0, (INT_W * remPx() - colGap - fig.w) / 2))}px`
         : `${f2(span.x + Math.max(0, (span.w - fig.w) / 2) - rr.left - (ref.clientLeft || 0))}px`;
     // 16.12. 00:26 (MrPantone: after scrolling the first row's chip sat above
     // its row): the row's place from the layout offsets (not cut by the
@@ -1592,15 +1596,17 @@ function listOrder(inst, f) {
             // still showed the old one until a hover): the engine kept the
             // old text pictures; each text of the rows is written once more,
             // which makes it draw them anew
+            // 12:05: no TreeWalker in the UI engine (the step never ran): a
+            // plain walk over the child nodes
             raf(() => raf(() => {
                 let n = 0;
-                for (const row of document.querySelectorAll(ROW_SELECTOR)) {
-                    const w = document.createTreeWalker(row, 4);
-                    for (let t = w.nextNode(); t; t = w.nextNode()) if (!isOurNode(t.parentNode)) { t.nodeValue = t.nodeValue; n++; }
-                }
+                const walk = e => { for (const c of e.childNodes) { if (c.nodeType == 3) { c.nodeValue = c.nodeValue; n++; } else if (c.nodeType == 1 && !isOurClass(c)) walk(c); } };
+                try { for (const row of document.querySelectorAll(ROW_SELECTOR)) walk(row); }
+                catch (e) { badgeError(e, null); }
                 if (!textKickNoted) { textKickNoted = true; badgeNote(`Colour sort: row texts redrawn after the rebuild (${n} texts)`); }
             }));
         }
+        else if (!textKickNoted) { textKickNoted = true; badgeNote('Colour sort: no list element to redraw'); }
         if (f === sortCmp) setTimeout(() => {
             const r0 = document.querySelector(ROW_SELECTOR), want = it[0] && sortRank.size ? [...sortRank.entries()].sort((a, b) => a[1] - b[1])[0] : null;
             const l0 = r0 && r0._bl;
@@ -1649,10 +1655,23 @@ function sortOff(why) {
 // taken off again when ours ends) and our column gets the band
 const lookTouched = new Set();
 let sortedBg = '';
+// our header's place in an element's own px (left from its content box, as
+// the UI engine places absolute children): null without a header
+function headCol(el) {
+    const h = document.querySelector('.' + SORT_CLASS + '.head');
+    if (!h || !el) return null;
+    const hr = h.getBoundingClientRect(), er = el.getBoundingClientRect();
+    if (!hr.width || !er.width || !el.offsetWidth) return null;
+    const k = el.offsetWidth / er.width;
+    return { x: (hr.left - er.left) * k - (el.clientLeft || 0) - padL(el), w: hr.width * k };
+}
+const labelTouched = new Set();
 function sortLook() {
     if (!sortOn) {
         for (const e of lookTouched) { e.style.backgroundColor = ''; if (e._blDisp != null) { e.style.display = e._blDisp; e._blDisp = null; } }
         lookTouched.clear();
+        for (const e of labelTouched) e.classList.add('labelSorted');
+        labelTouched.clear();
         for (const o of document.querySelectorAll('.' + FILT_CLASS + '.colsort')) o.remove();
         return;
     }
@@ -1660,21 +1679,20 @@ function sortLook() {
         if (!c.style.backgroundColor && !sortedBg) { const b = getComputedStyle(c).backgroundColor; if (b && !/rgba\(0, 0, 0, 0\)|transparent/.test(b)) sortedBg = b; }
         if (c.style.backgroundColor != 'transparent') { c.style.backgroundColor = 'transparent'; lookTouched.add(c); }
     }
+    // the species column's band comes from a class on the row (labelSorted)
+    for (const e of document.querySelectorAll(ROW_SELECTOR + ' .labelSorted')) if (!isOurNode(e)) { e.classList.remove('labelSorted'); labelTouched.add(e); }
     const lh = listHead();
     if (lh) for (const t of lh.querySelectorAll('.ManagementListHeadingTab_root.toggled')) {
         if (isOurNode(t)) continue;
         if (t.style.backgroundColor != 'transparent') { t.style.backgroundColor = 'transparent'; lookTouched.add(t); }
         for (const a of t.querySelectorAll('.ManagementListHeadingTab_arrow')) if (a.style.display != 'none') { a._blDisp = a.style.display; a.style.display = 'none'; lookTouched.add(a); }
     }
-    for (const p of intPairs()) {
-        if (p.head || !p.a || !p.a._blGap) continue;
-        const row = p.r.closest ? p.r.closest(ROW_SELECTOR) : null;
-        const li = row && (row.querySelector('.MarketAnimalListItem_listRoot') || row);
-        if (!li) continue;
+    for (const row of document.querySelectorAll(ROW_SELECTOR)) {
+        const li = row.querySelector('.MarketAnimalListItem_listRoot') || row;
         anchorIn(li);
-        const at = offsetIn(p.a, li);
-        if (!at) continue;
-        const css = `position:absolute;top:0px;height:${f2(li.clientHeight || li.offsetHeight)}px;left:${f2(at.x - (li.clientLeft || 0) - padL(li) + cellEnd(p.a))}px;width:${f2(INT_W * remPx())}px;z-index:0;pointer-events:none;background-color:${sortedBg || 'rgba(224,90,130,0.2)'};`;
+        const hc = headCol(li);
+        if (!hc) continue;
+        const css = `position:absolute;top:0px;height:${f2(li.clientHeight || li.offsetHeight)}px;left:${f2(hc.x)}px;width:${f2(hc.w)}px;z-index:0;pointer-events:none;background-color:${sortedBg || 'rgba(224,90,130,0.2)'};`;
         let b = [...li.children].find(x => x.classList && x.classList.contains('colsort'));
         if (!b) { b = document.createElement('div'); b.className = FILT_CLASS + ' colsort'; li.insertBefore(b, li.firstChild); }
         if (b._css != css) { b._css = css; b.style.cssText = css; }
