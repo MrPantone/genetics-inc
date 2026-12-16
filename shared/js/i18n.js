@@ -305,7 +305,7 @@ const EN = {
     'und': 'and',
     'Farbe': 'Colour',
     'egal': 'any',
-    'alle zeigen': 'show all',
+    'alle zeigen': 'show all', 'Server: nur Farbvarianten': 'server: colour variants only',
     'verdeckt': 'hidden',
     'Markt wird Seite für Seite gelesen...': 'Reading the market page by page...',
     'Markt: Seite {} von {} gelesen, {} Angebote.': 'Market: page {0} of {1} read, {2} offers.',

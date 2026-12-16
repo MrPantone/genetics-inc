@@ -679,48 +679,60 @@ function ownChip(d, col, shown, n, hid = false) {
     }
     return o;
 }
-// the breeding badge: one text node, or (partner with colours) the text up
-// to the partner's name, its chips and the rest, side by side
+// the breeding badge: its text, and (16.12. 01:14, MrPantone's pick B) behind
+// it a separate light pill with the young: per colour one chip and its share
+// (lowest switch first), the young without colour as an empty '–' chip, at
+// most 3 entries + '+n'; an unknown partner colour: a '?' chip. The pill
+// hangs off the badge (absolute, left of 100 %), so the badge text stays one
+// plain text node.
+const PILL_CLASS = 'BL_youngPill';
+function youngEntries(c) {
+    if (!c || !c.partner) return [];
+    if (!c.young) return c.me && !c.me.unknown && c.partner.unknown ? [['?']] : [];
+    if (!c.young.length) return [];
+    const ys = c.young.slice().sort((p, q) => p.col - q.col);
+    const none = Math.max(0, 100 - ys.reduce((t, y) => t + y.pct, 0));
+    const all = ys.map(y => ['c', y.col, y.pct]).concat(none > 0 ? [['-', 0, none]] : []);
+    if (all.length <= 3) return all;
+    const top = all.slice().sort((p, q) => q[2] - p[2]).slice(0, 3);
+    return all.filter(e => top.includes(e)).concat([['+', all.length - 3]]);
+}
+function pillChip(d, face, bg, line, fg) {
+    const o = document.createElement('div');
+    o.style.cssText = `flex-shrink:0;width:${f2(d)}px;height:${f2(d)}px;border-radius:${f2(d / 2)}px;background-color:${bg};border:1.5px solid ${line};`
+        + `display:flex;align-items:center;justify-content:center;font-size:${f2(d * 0.62)}px;font-weight:bold;color:${fg};line-height:${f2(d)}px;`;
+    o.textContent = face;
+    return o;
+}
+function youngPill(c) {
+    const es = youngEntries(c);
+    if (!es.length) return null;
+    const pill = document.createElement('div');
+    pill.className = PCHIPS_CLASS + ' ' + PILL_CLASS;
+    pill.style.cssText = 'position:absolute;left:100%;top:-3px;height:20px;margin-left:6px;padding:0 6px 0 3px;border-radius:10px;background-color:#FFF7E8;'
+        + 'box-shadow:0px 1px 3px rgba(0,0,0,0.28);display:flex;flex-direction:row;align-items:center;white-space:nowrap;color:#5A5048;font-size:11px;font-weight:bold;';
+    const txt = s2 => { const d = document.createElement('div'); d.style.cssText = 'margin:0 5px 0 2px;white-space:nowrap;'; d.textContent = s2; return d; };
+    for (const e of es) {
+        if (e[0] == 'c') { pill.appendChild(ownChip(16, chipColour(c.species, e[1], '')[0], true, e[1])); pill.appendChild(txt(`${e[2]} %`)); }
+        else if (e[0] == '-') { pill.appendChild(pillChip(13, '–', '#FBF3E4', '#C9B79C', '#8A7C6C')); pill.appendChild(txt(`${e[2]} %`)); }
+        else if (e[0] == '?') pill.appendChild(pillChip(13, '?', '#D9D2C7', '#A59C90', '#5A5048'));
+        else pill.appendChild(txt(`+${e[1]}`));
+    }
+    if (pill.lastChild) pill.lastChild.style.marginRight = '0px';
+    return pill;
+}
 function paintBadge(badge, on) {
     const t = on && badge.dataset.long ? badge.dataset.long : (badge.dataset.short || '');
     const c = badge._colour, split = Number(badge.dataset.split || -1);
-    const chips = c && c.partner && split > 0 && !(on && badge.dataset.long) ? colourList(c.species, c.partner) : [];
-    // 15.12. 18:08 (MrPantone: the young back into the breeding badge): after
-    // the badge's text an arrow and the young's chips with their shares
-    const young = c && c.young && c.young.length && split > 0 && !(on && badge.dataset.long) ? c.young : [];
-    if (!chips.length && !young.length) {
-        if (badge._pk) { badge._pk = ''; badge.style.display = 'block'; badge.textContent = ''; }
-        if (badge.textContent != t || badge.childNodes.length > 1) badge.textContent = t;
-        return;
-    }
-    const key = t + '|' + JSON.stringify(chips) + '|' + JSON.stringify(young);
-    if (badge._pk == key && badge.childNodes.length >= 3) return;
+    const es = split > 0 ? youngEntries(c) : [];
+    const key = t + '|' + JSON.stringify(es);
+    const has = !!badge.querySelector('.' + PILL_CLASS);
+    if (badge._pk == key && (has == !!es.length) && badge.firstChild && badge.firstChild.nodeValue == t) return;
     badge._pk = key;
-    badge.textContent = '';
-    badge.style.display = 'flex';
-    badge.style.flexDirection = 'row';
-    badge.style.alignItems = 'center';
-    const part = s => { const d = document.createElement('div'); d.style.whiteSpace = 'nowrap'; d.textContent = s; return d; };
-    const box = document.createElement('div');
-    box.className = PCHIPS_CLASS;
-    box.style.cssText = 'display:flex;flex-direction:row;align-items:center;padding:0 0 0 3px;';
-    chips.forEach(([col, shown, n, hid]) => { const ch = partnerChip(col, shown, n, hid); ch.style.marginRight = '1.4px'; box.appendChild(ch); });
-    badge.appendChild(part(t.slice(0, split)));
-    badge.appendChild(box);
-    badge.appendChild(part(t.slice(split)));
-    if (young.length) {
-        const yb = document.createElement('div');
-        yb.className = PCHIPS_CLASS;
-        yb.style.cssText = 'display:flex;flex-direction:row;align-items:center;padding:0 0 0 4px;';
-        yb.appendChild(part('\u2192 '));
-        young.forEach((y, i) => {
-            const ch = ownChip(15, chipColour(c.species, y.col, '')[0], true, y.col);
-            ch.style.marginLeft = '2px';
-            yb.appendChild(ch);
-            yb.appendChild(part(` ${y.pct} %${i < young.length - 1 ? ' ' : ''}`));
-        });
-        badge.appendChild(yb);
-    }
+    badge.style.display = 'block';
+    badge.textContent = t;
+    const pill = es.length ? youngPill(c) : null;
+    if (pill) badge.appendChild(pill);
 }
 
 // ---- the long text for the hover badge:
@@ -1417,6 +1429,36 @@ function filtRows() {
         li.appendChild(veil);
     }
 }
+// 16.12. 01:13 (MrPantone, decision card 'Ja, mitschalten'): in the market our
+// 'shows' also switches on the game's own server filter 'has colour variant'
+// (the event its filter menu sends, then its confirm), so every page brings
+// only animals with a visible colour; any / carries gives it back the state
+// it had before we touched it. Storage: never.
+const MARKET_FILTERS = ['hubAnimalsData', 'animalMarketData', 'filters'];
+const srv = { owned: false };
+function srvSend(on) {
+    const eng = window.engine;
+    if (!eng || !eng.trigger) throw new Error('no engine');
+    eng.trigger('AnimalMarket_FilterColormorph', on);
+    eng.trigger('AnimalMarket_FilterMenuConfirm');
+}
+function serverColour() {
+    try {
+        const want = filt.mode == 'shows' && onMarketScreen();
+        if (want && !srv.owned) {
+            if (val(MARKET_FILTERS, 'hasColormorph') === true) return;   // set by the player: left alone
+            srvSend(true);
+            srv.owned = true;
+            badgeNote(`Colour filter: server colormorph on (${Date.now()})`);
+        }
+        else if (srv.owned && filt.mode != 'shows') {   // another tab: kept for the way back
+            srvSend(false);
+            srv.owned = false;
+            badgeNote(`Colour filter: server colormorph off (${Date.now()})`);
+        }
+    }
+    catch (e) { badgeNote(`Colour filter: server colormorph error ${String((e && e.message) || e)}`); }
+}
 function filtSay() {
     badgeNote(`Colour filter: ${filt.sel.size ? [...filt.sel].join(', ') + ' (' + filt.mode + ')' : 'off'}`);
 }
@@ -1464,7 +1506,7 @@ function filtPop(btn) {
         d.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); fn(); });
         box.appendChild(d);
     };
-    const redo = () => { filtRows(); filtSay(); filtPop(btn); filtState(btn); };
+    const redo = () => { serverColour(); filtRows(); filtSay(); filtPop(btn); filtState(btn); };
     const m = line();
     for (const [k, t] of [['any', tx('egal')], ['shows', tx('zeigt')], ['carries', tx('trägt')]]) text(m, t, filt.mode == k, () => { filt.mode = k; redo(); });
     const species = new Set([...seen.values()].map(v => v[0]));
@@ -1483,6 +1525,7 @@ function filtPop(btn) {
         }
     }
     if (!seen.size) { const l = line(); l.textContent = tx('keine Farbe'); }
+    if (srv.owned) { const l = line(); l.style.cssText += 'font-size:11px;color:#8A7C6C;'; l.textContent = tx('Server: nur Farbvarianten'); }
     const b = line();
     if (filt.sel.size) text(b, tx('alle zeigen'), false, () => { filt.sel.clear(); redo(); });
     text(b, '×', false, () => { filt.open = false; filtPop(btn); });
