@@ -1514,6 +1514,10 @@ export function decorate(listings, pick = badgeFor) {
         const geo = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? colGeometry() : null;
         if (geo) for (const row of document.querySelectorAll(ROW_SELECTOR)) {
             const bd = row.querySelector('.' + BADGE_CLASS), c = bd && bd._colour;
+            if (sortOn && row._bl && (!c || !colourList(c.species, c.me).length)) {
+                const rk = sortRank.get(String(row._bl.key)), up = sortDir > 0 ? rk : 299 - rk;
+                if (rk != undefined && up < 200 && !chipMissAt.has('r:' + row._bl.name)) { chipMissAt.set('r:' + row._bl.name, Date.now()); badgeNote(`Colour chips: ${row._bl.name} sorted as coloured (rank ${up}) but its row has ${c ? 'no chips' : 'no colour data'} (row text: ${rowText(row).slice(0, 40)})`); }
+            }
             if (!c || !colourList(c.species, c.me).length || ourChild(row, COL_CLASS)) continue;
             const nm = row._bl ? row._bl.name : '?', last = chipMissAt.get(nm) || 0;
             if (Date.now() - last > 60000) { chipMissAt.set(nm, Date.now()); badgeNote(`Colour chips: missing ${nm} (${rowSpan(row, geo) ? 'not drawn yet' : 'no place in the row yet'})`); }
@@ -1649,12 +1653,21 @@ function listOrder(inst, f) {
             const r0 = document.querySelector(ROW_SELECTOR), want = it[0] && sortRank.size ? [...sortRank.entries()].sort((a, b) => a[1] - b[1])[0] : null;
             const l0 = r0 && r0._bl;
             badgeNote(l0 && want && sortRank.get(String(l0.key)) == want[1] ? `Colour sort: rendered after click in ${Date.now() - t0} ms (rows=${it.length}, first=${l0.name})` : `Colour sort: render pending (first row ${l0 ? l0.name : '?'})`);
+            // 16.12. 13:55 (MrPantone: gaps further down the sorted storage):
+            // the order asked for and the rows' animals on screen, side by side
+            try {
+                const nameOf = new Map((lastDecorate ? lastDecorate[0] : []).map(x => [String(x.key), x.name]));
+                const want = it.map(x => { const k = String(x.context && x.context[x.context.length - 1]); return `${nameOf.get(k) || '#' + k}=${sortRank.has(k) ? sortRank.get(k) : '-'}`; });
+                const shown = [...document.querySelectorAll(ROW_SELECTOR)].map(r => { const x = r._bl, k = x && String(x.key); const di = r._component ? r._component.__dataIndex : undefined; return `${x ? x.name : '?'}=${k && sortRank.has(k) ? sortRank.get(k) : '-'}${ourChild(r, COL_CLASS) ? '' : '(no chip)'}${di != null ? '@' + di : ''}`; });
+                sortSeqN++;
+                if (sortSeqN <= 6) { badgeNote(`Colour sort order asked ${sortSeqN}: ${want.slice(0, 40).join(', ')}`); badgeNote(`Colour sort rows shown ${sortSeqN}: ${shown.slice(0, 40).join(', ')}`); }
+            } catch (x) { badgeError(x, null); }
         }, 350);
     }
     inst._blSeq = seq;
     return r;
 }
-let rebuiltNoted = false, textKickNoted = false;
+let rebuiltNoted = false, textKickNoted = false, sortSeqN = 0;
 const chipMissAt = new Map();
 // 16.12. 09:47 (MrPantone: the sort must survive a click on a row): is our
 // order still the one on screen after the game handled the click?
