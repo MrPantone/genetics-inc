@@ -1425,6 +1425,17 @@ function badgeError(e, l) {
     try { if (errLog) errLog(line); else console.error(line); } catch (x) { /* nothing more to do */ }
 }
 let lastDecorate = null;
+const keyNoted = new Set();
+// the game's context key of a row (its list item's last context part), or ''
+export function rowKey(row) {
+    for (let n = row, i = 0; n && i < 4; n = n.parentElement, i++) {
+        for (let c = n._component; c; c = c._component) {
+            const ctx = c.props && c.props.context;
+            if (Array.isArray(ctx) && ctx.length) return String(ctx[ctx.length - 1]);
+        }
+    }
+    return '';
+}
 export function decorate(listings, pick = badgeFor) {
     if (!listings.length) return;
     lastDecorate = [listings, pick];
@@ -1434,9 +1445,19 @@ export function decorate(listings, pick = badgeFor) {
     // longest names first, so "Ali" does not match the row of "Alina"
     const byName = listings.filter(x => x.name).sort((a, b) => b.name.length - a.name.length);
     const taken = new Set(), rowOfL = new Map();
+    const src = onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : '');
+    const keyStat = [0, 0, 0];
+    const byKey = new Map(listings.filter(x => x.key != null && (!src || x.source == src)).map(x => [String(x.key), x]));
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
         let l = null;
-        try { l = listingOfRow(row, byName, taken); } catch (e) { l = null; }
+        // 16.12. 14:45 (MrPantone: not every chip; two Jumas, two Alakes, two
+        // Alettas in the storage): a row is the game's list item for one
+        // context; its key is the animal's own ID, the name only where it
+        // cannot be read
+        const rk = rowKey(row);
+        if (rk) { l = byKey.get(rk) || null; if (l && taken.has(l)) l = null; if (l) taken.add(l); }
+        keyStat[rk ? (l ? 0 : 1) : 2]++;
+        if (!l) try { l = listingOfRow(row, byName, taken); } catch (e) { l = null; }
         // 15.12. 19:09 (MrPantone: Pim's chip, earlier his badge, came and went
         // with the hover): a hovered or selected live offer briefly fails the
         // gene-value match; the row keeps its last listing while it still
@@ -1508,6 +1529,7 @@ export function decorate(listings, pick = badgeFor) {
         badge.style.background = b.tone;
         try { refreshRow(row); } catch (e) { badgeError(e, l); }
     });
+    { const ks = `Row key: ${keyStat[0]} rows by the game's ID, ${keyStat[1]} IDs without a listing, ${keyStat[2]} rows without an ID (${src || 'other'})`; if (keyStat[1] + keyStat[2] > 0 || !keyNoted.has(src)) { keyNoted.add(src); badgeNote(ks); } }
     // 16.12. 10:03 (MrPantone: not every animal had its chip): every row whose
     // animal has chips must have the chip box; else drawn again, and logged
     try {
