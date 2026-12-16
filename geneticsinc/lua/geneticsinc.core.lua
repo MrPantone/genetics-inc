@@ -360,6 +360,13 @@ Core._PatchDarwinWorld = function(self, DarwinWorld)
 		if type(fn) == "function" then
 			DarwinWorld[sName] = function(...)
 				local tRes = table.pack(fn(...))
+				-- 16.12. 14:50 (MrPantone: no colour chips in the park's animal
+				-- list): back from the trade hub the world advances again
+				-- without a new OnActivate, so it stayed "closed" and was
+				-- never scanned; a world that advances is live
+				if not self.bLiveLogged then
+					setLive(true)
+				end
 				pcall(self._Tick, self)
 				return table.unpack(tRes, 1, tRes.n)
 			end
