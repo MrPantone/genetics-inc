@@ -343,7 +343,10 @@ export function morphLabel(name) {
     for (const [re, en] of MORPH_EN) t = t.replace(re, en);
     return t;
 }
-export const colourName = (sp, n) => ((nameMap()[spKey(sp)] || {})[n] || (zooMap()[zooKey(sp)] || {})[n] || '');
+// 16.12. 12:25 (MrPantone's wolf card: 'carries Red-brown fur coat with black
+// mottling'): a name learned off the game's coat text only where the
+// Zoopedia has none; its variant name ('Darker Variation') first
+export const colourName = (sp, n) => ((zooMap()[zooKey(sp)] || {})[n] || (nameMap()[spKey(sp)] || {})[n] || '');
 // the colour positions that are real variants for a species, or null (unknown)
 // 14.12.: the Zoopedia's variant positions of a species, null when it does
 // not list the species (yet). Where it lists one, only its positions count

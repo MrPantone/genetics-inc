@@ -1129,6 +1129,17 @@ function placeHover(hv, badge, row, n) {
                 hv.style.height = `${f2(full)}px`;
                 setTimeout(() => { if (hv._row === row && !hv._out) { hv.style.transition = 'none'; hv.style.height = ''; } }, 140);
             }, 16);
+            // 16.12. 12:25 (MrPantone's videos: the card opened as a thin empty
+            // strip now and then): once open, the card's texts are written
+            // again (the UI engine had not drawn them) and a card still
+            // shorter than its content is opened fully
+            setTimeout(() => {
+                if (hv._row !== row || hv._out) return;
+                const n0 = redrawTexts(hv);
+                const short = hv.offsetHeight + 1 < hv.scrollHeight;
+                if (short) { hv.style.transition = 'none'; hv.style.height = ''; }
+                if (short && cardFixN < 10) { cardFixN++; badgeNote(`Card: opened short (${hv.offsetHeight} of ${hv.scrollHeight} px), opened fully; ${n0} texts redrawn`); }
+            }, 220);
         }
         else if (!hv._out && Date.now() > (hv._animTill || 0)) {
             hv.style.top = `${f2(top1)}px`;
@@ -1138,6 +1149,14 @@ function placeHover(hv, badge, row, n) {
     }
     else if (hv._pop) hv.style.opacity = '0';
     if (n < 6 && (br.width <= 0 || full <= 0 || n < 2)) setTimeout(() => { if (hv._row === row && hv.style.display != 'none') placeHover(hv, badge, row, n + 1); }, br.width <= 0 || full <= 0 ? 40 : 160);
+}
+let cardFixN = 0;
+// every text below an element written once more, so the UI engine draws it
+function redrawTexts(root) {
+    let n = 0;
+    const walk = e => { for (const c of e.childNodes) { if (c.nodeType == 3) { c.nodeValue = c.nodeValue; n++; } else if (c.nodeType == 1) walk(c); } };
+    walk(root);
+    return n;
 }
 let listening = false;
 function ensureStyle() {
@@ -1600,8 +1619,8 @@ function listOrder(inst, f) {
             // plain walk over the child nodes
             raf(() => raf(() => {
                 let n = 0;
-                const walk = e => { for (const c of e.childNodes) { if (c.nodeType == 3) { c.nodeValue = c.nodeValue; n++; } else if (c.nodeType == 1 && !isOurClass(c)) walk(c); } };
-                try { for (const row of document.querySelectorAll(ROW_SELECTOR)) walk(row); }
+                // 12:25: our badges too (the first row's badge stayed an empty pill)
+                try { for (const row of document.querySelectorAll(ROW_SELECTOR)) n += redrawTexts(row); }
                 catch (e) { badgeError(e, null); }
                 if (!textKickNoted) { textKickNoted = true; badgeNote(`Colour sort: row texts redrawn after the rebuild (${n} texts)`); }
             }));
