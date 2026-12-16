@@ -581,26 +581,18 @@ function paintColumn(row, geo, sp, cols, young) {
     }
     const d = fig.h;
     if (box.style.position != 'absolute') box.style.position = 'absolute';
-    // 16.12. 01:56 (MrPantone: anchor, don't measure): with the column on, the
-    // chips sit inside the row's maturity cell, in its right margin (our
-    // column): left 100 %, centred in the column's width, vertically centred
+    // 16.12. 02:02 (MrPantone's storage: no chips): inside the maturity cell
+    // the storage rows clip them; they stay in the row, placed from the
+    // cell's layout offsets (offsetLeft chain, no screen rects)
     const cell0 = row.querySelector('.MarketAnimalListItem_container.ratings');
     const mat0 = cell0 && prevGame(cell0);
-    if (gapOn && mat0 && mat0._blGap) {
-        anchorIn(mat0);
-        if (box.parentNode !== mat0) mat0.appendChild(box);
-        const ml = `${f2(cellEnd(mat0) + Math.max(0, (INT_W * remPx() - fig.w) / 2))}px`;
-        if (box.style.left != ml) box.style.left = ml;
-        const mt = `${f2((mat0.clientHeight || mat0.offsetHeight) / 2 - d / 2)}px`;
-        if (box.style.top != mt) box.style.top = mt;
-        if (box.style.marginTop) box.style.marginTop = '';
-        return;
-    }
     if (box.style.marginTop) box.style.marginTop = '';
     if (box.parentNode !== row) row.appendChild(box);
     const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
     const li = row.querySelector('.MarketAnimalListItem_listRoot') || row, lr = li.getBoundingClientRect();
-    const left = `${f2(span.x + Math.max(0, (span.w - fig.w) / 2) - rr.left - (ref.clientLeft || 0))}px`;
+    const at = gapOn && mat0 && mat0._blGap ? offsetIn(mat0, ref) : null;
+    const left = at ? `${f2(at.x + cellEnd(mat0) + Math.max(0, (INT_W * remPx() - fig.w) / 2))}px`
+        : `${f2(span.x + Math.max(0, (span.w - fig.w) / 2) - rr.left - (ref.clientLeft || 0))}px`;
     // 16.12. 00:26 (MrPantone: after scrolling the first row's chip sat above
     // its row): the row's place from the layout offsets (not cut by the
     // list's scroll edge), the screen rect only as a fallback
@@ -1532,6 +1524,13 @@ function headCls(el, c, on) {
 // 16.12. 01:57 (MrPantone: the band lit the immunity column): the game's UI
 // engine does not take 'left:100%' / calc() against the cell: the cell's
 // own layout width (offsetWidth, not a screen rect) in px instead
+// an element's place inside an ancestor from the layout offsets (the
+// offsetParent chain); null when the chain does not reach it
+function offsetIn(e, anc) {
+    let x = 0, y = 0, n = e;
+    while (n && n !== anc) { x += n.offsetLeft || 0; y += n.offsetTop || 0; n = n.offsetParent; }
+    return n === anc ? { x, y } : null;
+}
 function cellEnd(e) { return Math.max(0, (e.offsetWidth || 0) - (e.clientLeft || 0)); }
 function anchorIn(e) { if (e.style.position != 'relative') e.style.position = 'relative'; }
 function colHover(on) {
@@ -1540,23 +1539,21 @@ function colHover(on) {
     // 16.12. 01:56: inside each row's maturity cell, in its right margin
     for (const p of intPairs()) {
         if (p.head || !p.a || !p.a._blGap) continue;
-        anchorIn(p.a);
         const row = p.r.closest ? p.r.closest(ROW_SELECTOR) : null;
         const li = row && (row.querySelector('.MarketAnimalListItem_listRoot') || row);
-        // the band spans the whole row: from the row's top to its bottom, in
-        // the cell's layout offsets
-        let y = 0, e = p.a;
-        while (e && e !== li && e.offsetParent) { y += e.offsetTop; e = e.offsetParent; }
-        const H = li ? li.offsetHeight : p.a.offsetHeight;
+        if (!li) continue;
+        anchorIn(li);
+        const at = offsetIn(p.a, li);
+        if (!at) continue;
         const b = document.createElement('div');
         b.className = FILT_CLASS + ' colhov';
-        b.style.cssText = `position:absolute;top:${f2(e === li ? -y : 0)}px;height:${f2(H)}px;left:${f2(cellEnd(p.a))}px;width:${f2(INT_W * remPx())}px;z-index:1;pointer-events:none;background-color:rgba(224,90,130,0.2);`;
-        p.a.appendChild(b);
-        if (!bandNoted) {
+        b.style.cssText = `position:absolute;top:0px;height:${f2(li.clientHeight || li.offsetHeight)}px;left:${f2(at.x - (li.clientLeft || 0) + cellEnd(p.a))}px;width:${f2(INT_W * remPx())}px;z-index:1;pointer-events:none;background-color:rgba(224,90,130,0.2);`;
+        li.appendChild(b);
+        if (!bandNoted && (li.offsetHeight || 0) > 0) {
             bandNoted = true;
             // check only: where band, header and chips landed on screen
             const R = el => { const q = el && el.getBoundingClientRect(); return q ? `${Math.round(q.left)}+${Math.round(q.width)}` : '-'; };
-            badgeNote(`Colour column (anchored): band ${R(b)}, header ${R(document.querySelector('.' + SORT_CLASS + '.head'))}, chips ${R(p.a.querySelector('.' + COL_CLASS))}, maturity cell ${R(p.a)}`);
+            badgeNote(`Colour column (anchored): band ${R(b)}, header ${R(document.querySelector('.' + SORT_CLASS + '.head'))}, chips ${R(row.querySelector('.' + COL_CLASS))}, maturity cell ${R(p.a)}`);
         }
     }
 }

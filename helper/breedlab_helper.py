@@ -54,7 +54,7 @@ import chainlearn as CL
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.10.5"
+VERSION = "1.10.6"
 # 1.10.5 (16.12., MrPantone: after quitting, the game's crash reporter keeps the
 # old PlanetZoo2.exe alive for minutes): a second game process = the new
 # game; the helper leaves the old one at once
@@ -1272,7 +1272,9 @@ class Helper:
     def peek(self, read, handle) -> bool:
         """Cheap look between refreshes: a page was read since the last
         refresh and holds an animal without colour gene -> refresh now."""
-        if not self.beacon_hint and not (GENETICSINC and self.list_keys):
+        # 1.10.6 (MrPantone 16.12.: colours 25-35 s after a game start again):
+        # the offer list is looked at even before its first keys are known
+        if not self.beacon_hint and not GENETICSINC:
             return False
         try:
             # every 0.5 s: small hint regions whole, big ones only +-8 MB around the last beacon
@@ -1323,31 +1325,20 @@ class Helper:
                           full_s=0.0, full_n=0, full_found=0, list_s=0.0, beacon_s=0.0, olist_n=0, olist_s=0.0, fast=0)
         self.save_hints()
 
-    def tick(self, pm, read) -> None:
-        t_tick = time.time()
-        # 1.8.3 (MrPantone: faster): a round started by a new market page only
-        # adds the list's colour genes to the last text (no beacon search,
-        # ~0.7 s); a full round still runs at least every EVERY seconds
-        if self.fast and self.last_lines is not None and time.time() - self.full_at < EVERY:
-            self.fast = False
-            with self.lock:
-                add = [k for k in self.list_keys if k not in self.sent_keys and k in self.pool]
-                self.last_lines += [f"S|{k}|{self.pool[k]}" for k in add]
-                self.last_lines += self._guid_lines(set(self.list_keys) - self.guid_sent)
-            self.sent_keys |= set(add)
-            lines = self.last_lines
-            text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
-            summary = self.last_summary
-            self.stats["fast"] = self.stats.get("fast", 0) + 1
-        else:
-            self.fast = False
-            text, summary = self.build(read, pm.process_handle)
-            self.last_summary = summary
-        status(phase="connected", summary=summary, beacon_seq=self.beacon_seq, mailbox=self.mail_addr is not None,
-               mail_seq=self.mail_seq, known=len(self.pool), cov=self.stats.get("cov", ""), t_tick=time.time(), error="")
-        self.stats["ticks"] += 1
-        self.stats["tick_s"] += time.time() - t_tick
-        self.report()
+    def _quick_text(self) -> tuple[str, str]:
+        """The last text plus the offer list's colour genes not sent yet."""
+        with self.lock:
+            if self.last_lines is None:
+                self.last_lines = []
+            add = [k for k in self.list_keys if k not in self.sent_keys and k in self.pool]
+            self.last_lines += [f"S|{k}|{self.pool[k]}" for k in add]
+            self.last_lines += self._guid_lines(set(self.list_keys) - self.guid_sent)
+        self.sent_keys |= set(add)
+        lines = self.last_lines
+        text = "\n".join([f"BREEDLAB_COLOURGENES_v1|{len(lines)}"] + lines + ["END"])
+        return text, (self.last_summary or f"offer list: {len(self.list_keys)} animals")
+
+    def _send(self, pm, read, text, summary) -> None:
         ctl = self.control()
         if text != self.last_text or self.mail_addr is None or ctl != self.last_control:
             self.last_text, self.last_control = text, ctl
@@ -1357,6 +1348,38 @@ class Helper:
                 say(f"colourgenes.txt not written: {exc}")
             say(summary + (f", switch {ctl.split('|')[0]}" if ctl else ""))
             self.deliver(pm, read, text, ctl)
+
+    def tick(self, pm, read) -> None:
+        t_tick = time.time()
+        # 1.8.3 (MrPantone: faster): a round started by a new market page only
+        # adds the list's colour genes to the last text (no beacon search,
+        # ~0.7 s); a full round still runs at least every EVERY seconds
+        if self.fast and (self.last_lines is None or time.time() - self.full_at < EVERY):
+            self.fast = False
+            text, summary = self._quick_text()
+            self.stats["fast"] = self.stats.get("fast", 0) + 1
+        else:
+            self.fast = False
+            # 1.10.6 (MrPantone 16.12.: after a restart the first full round
+            # searched an old beacon copy for 31 s, nothing went out
+            # meanwhile): the open page's offers go out first, then the full
+            # round
+            if GENETICSINC:
+                try:
+                    self._take_list(read)
+                    if self.list_keys - self.sent_keys:
+                        qt, qs = self._quick_text()
+                        self._send(pm, read, qt, qs + " (offer list first)")
+                except Exception as exc:
+                    say(f"offer list first: {exc.__class__.__name__}: {exc}")
+            text, summary = self.build(read, pm.process_handle)
+            self.last_summary = summary
+        status(phase="connected", summary=summary, beacon_seq=self.beacon_seq, mailbox=self.mail_addr is not None,
+               mail_seq=self.mail_seq, known=len(self.pool), cov=self.stats.get("cov", ""), t_tick=time.time(), error="")
+        self.stats["ticks"] += 1
+        self.stats["tick_s"] += time.time() - t_tick
+        self.report()
+        self._send(pm, read, text, summary)
 
 
 # --------------------------------------------------------------------------- the game process
