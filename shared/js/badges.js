@@ -1438,6 +1438,7 @@ export function rowSignature() {
 // list component (ManagementListComponent, found through the rows' DOM) is
 // given our comparator: its own list-building takes it like the sort
 // function a screen can pass, so the game renders the rows in our order
+let keptNoted = false;
 let sortOn = false, sortDir = 1, sortRows = '', sortRank = new Map(), sortN = 0, sortInst = null;
 const rowsKey = rows => rows.map(r => { const b = r.querySelector('.' + BADGE_CLASS); return b ? b.dataset.t || '' : ''; }).sort().join('|');
 function sortRankOf(l) {
@@ -1467,7 +1468,14 @@ function sortCmp(a, b) {
 function sortHook(inst) {
     if (inst._blOrig) return;
     inst._blOrig = inst.onSetListItems;
-    inst.onSetListItems = f => inst._blOrig(f || (sortOn && sortInst === inst ? sortCmp : undefined));
+    // 16.12. 02:18 (MrPantone: a click put the rows back): the game rebuilds
+    // the list on a click with its own sort function; while ours is on, ours
+    // wins
+    inst.onSetListItems = f => {
+        const ours = sortOn && sortInst === inst;
+        if (ours && f && !keptNoted) { keptNoted = true; badgeNote('Colour sort: kept after game update (the game asked for its own order)'); }
+        return inst._blOrig(ours ? sortCmp : f);
+    };
 }
 function sortOff(why) {
     const inst = sortInst;
@@ -1714,7 +1722,10 @@ function sortKeep() {
     }
     if (!onStorageScreen()) { sortOff('left the list'); return; }
     const n = lastDecorate ? lastDecorate[0].filter(l => l.source == 'storage' && l.key).length : 0;
-    if (n != sortN) sortSet();
+    if (n != sortN) { sortSet(); return; }
+    // the game made a new list component (e.g. after a click): ours again
+    const now = listInst();
+    if (now && now !== sortInst) { badgeNote('Colour sort: kept after game update (new list component)'); sortSet(); }
 }
 
 // ---- 16.12. 00:25 (MrPantone: "you cannot search yet"): a funnel right of the
