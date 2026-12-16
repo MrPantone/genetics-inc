@@ -779,7 +779,12 @@ function paintBadge(badge, on) {
     const es = [];
     const key = t + '|' + JSON.stringify(es);
     const has = !!badge.querySelector('.' + PILL_CLASS);
-    if (badge._pk == key && (has == !!es.length) && badge.firstChild && badge.firstChild.nodeValue == t) return;
+    // 16.12. 09:58 (MrPantone: the first row's badge is often empty): the badge
+    // at the list's top edge is written anew on every paint (the UI engine
+    // skips painting its text now and then), and an empty one is logged
+    const edge = badge.style.top == '1px';
+    if (!t && !badge._emptyNoted) { badge._emptyNoted = true; const r = rowOf(badge); badgeNote(`Badge empty: ${r && r._bl ? r._bl.name : '?'} (no text for it: short '${badge.dataset.short || ''}', long '${(badge.dataset.long || '').slice(0, 30)}')`); }
+    if (!edge && badge._pk == key && (has == !!es.length) && badge.firstChild && badge.firstChild.nodeValue == t) return;
     badge._pk = key;
     badge.style.display = 'block';
     badge.textContent = t;
@@ -1134,7 +1139,7 @@ function ensureStyle() {
     document.addEventListener('mouseover', onMove, true);
     document.addEventListener('mousemove', onMove, true);
     // a click selects or deselects rows: mark the badges a moment later
-    document.addEventListener('click', e => { setTimeout(markSelected, 60); setTimeout(markSelected, 300); if (sortOn && rowOf(e.target)) setTimeout(sortClickLog, 400); }, true);
+    document.addEventListener('click', e => { setTimeout(markSelected, 60); setTimeout(markSelected, 300); if (sortOn && rowOf(e.target)) { const r = rowOf(e.target), nm = r._bl ? r._bl.name : ''; setTimeout(() => sortClickLog(nm), 400); } }, true);
     // 16.12. 02:34 (MrPantone: the popover jumps visibly when it shows): moved
     // in every frame, so it is in place in its first frame
     const raf = window.requestAnimationFrame;
@@ -1533,8 +1538,20 @@ function listOrder(inst, f) {
 let rebuiltNoted = false;
 // 16.12. 09:47 (MrPantone: the sort must survive a click on a row): is our
 // order still the one on screen after the game handled the click?
-function sortClickLog() {
+function sortClickLog(clicked) {
     if (!sortOn) { badgeNote('Colour sort: lost after click (sort was turned off)'); return; }
+    // 16.12. 09:58: the game's info panel must show the animal of the row that
+    // was clicked; else our order is not safe: off, back to the game's order
+    const panel = document.querySelector('.AnimalMarketInfoPanel_infoPanelHeader, .AnimalStorageInfoPanel_infoPanelHeader');
+    if (clicked && panel) {
+        const pt = (panel.textContent || '') + [...panel.querySelectorAll('input')].map(i => ' ' + (i.value || '')).join('');
+        if (!pt.includes(clicked)) {
+            const shown = [...panel.querySelectorAll('input')].map(i => i.value).join(' ') || pt.trim().slice(0, 30);
+            sortOff('wrong selection');
+            badgeNote(`Colour sort: WRONG SELECTION ${clicked} vs ${shown} -> sort off`);
+            return;
+        }
+    }
     const rows = [...document.querySelectorAll(ROW_SELECTOR)].filter(r => r._bl && r.getBoundingClientRect().height > 0);
     const rk = rows.map(r => { const v = sortRank.get(String(r._bl.key)); return v == undefined ? 250 : v; });
     const ok = rk.every((v, i) => !i || v >= rk[i - 1]);
