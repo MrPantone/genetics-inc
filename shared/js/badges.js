@@ -891,7 +891,7 @@ function paintColour(row, badge, on) {
     // (like the filter list), above the row or else below it
     { const old = ourChild(row, HOVER_CLASS); if (old) old.remove(); }
     let hv = document.querySelector('body > .' + HOVER_CLASS);
-    if (!on || badge.style.display == 'none') { if (hv && hv._row === row) hv.style.display = 'none'; return; }
+    if (!on || badge.style.display == 'none') { if (hv && hv._row === row) cardOut(hv); return; }
     if (!hv) {
         hv = document.createElement('div');
         hv.className = HOVER_CLASS;
@@ -901,11 +901,37 @@ function paintColour(row, badge, on) {
         // gone with its row (another page or screen): hidden
         setInterval(() => { if (hv.style.display != 'none' && !(hv._row && document.body.contains(hv._row) && hv._row.getBoundingClientRect().height > 0)) hv.style.display = 'none'; }, 400);
     }
+    if (hv._row !== row || hv.style.display == 'none' || hv._out) hv._pop = true;
     hv._row = row;
+    hv._out = false;
     const key = JSON.stringify([c.me, c.partner, c.young, c.youngCarry, c.partnerName, c.animalName]);
     if (hv.dataset.k != key) { hv.dataset.k = key; hoverCard(hv, c); }
     hv.style.display = 'flex';
     placeHover(hv, badge, row, 0);
+}
+// 16.12. 01:26 (MrPantone: let the card pop out of the young pill): it grows
+// from the pill (85 % -> 100 %, fading in, 120 ms) with a small tip pointing
+// at the pill; it fades out in 80 ms
+function cardOut(hv) {
+    if (hv.style.display == 'none' || hv._out) return;
+    hv._out = true;
+    hv.style.transition = 'opacity 80ms linear';
+    hv.style.opacity = '0';
+    setTimeout(() => { if (hv._out) hv.style.display = 'none'; }, 90);
+}
+function cardTip(hv, up, x) {
+    let tip = hv.querySelector('.tip');
+    if (!tip) {
+        tip = document.createElement('div');
+        tip.className = 'tip';
+        tip.style.cssText = 'position:absolute;width:14px;height:8px;pointer-events:none;';
+        hv.appendChild(tip);
+    }
+    const pts = up ? '0,0 14,0 7,8' : '0,8 14,8 7,0';
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="8" viewBox="0 0 14 8"><polygon points="${pts}" fill="#FFF7E8"/></svg>`;
+    if (tip.dataset.k != svg) { tip.dataset.k = svg; tip.innerHTML = svg; }
+    tip.style.left = `${f2(x - 7)}px`;
+    tip.style.top = up ? '100%' : '-8px';
 }
 function hoverCard(hv, c) {
     const sp = c.species;
@@ -949,12 +975,31 @@ function placeHover(hv, badge, row, n) {
     const br = badge.getBoundingClientRect(), h = hv.offsetHeight || 0;
     if (br.width > 0 && h > 0 && hv._row === row) {
         const rr = row.getBoundingClientRect();
-        const above = br.top - h - 4 >= Math.max(clipTop(row), 0);
-        hv.style.left = `${f2(br.left)}px`;
-        hv.style.top = `${f2(above ? br.top - h - 4 : rr.bottom + 4)}px`;
-        hv.style.opacity = '1';
+        const pill = badge.querySelector('.' + PILL_CLASS);
+        const pr = pill ? pill.getBoundingClientRect() : null;
+        const ax = pr && pr.width > 0 ? pr.left : br.right + 4;          // anchor: the pill, else the badge's end
+        const at = pr && pr.width > 0 ? pr.top : br.top;
+        const above = at - h - 9 >= Math.max(clipTop(row), 0);
+        const left = Math.max(4, ax - 6);
+        hv.style.left = `${f2(left)}px`;
+        hv.style.top = `${f2(above ? at - h - 9 : rr.bottom + 9)}px`;
+        cardTip(hv, above, (pr && pr.width > 0 ? pr.left + Math.min(16, pr.width / 2) : ax + 8) - left);
+        hv.style.transformOrigin = `${f2(ax - left + 8)}px ${above ? '100%' : '0%'}`;
+        if (hv._pop) {
+            hv._pop = false;
+            hv.style.transition = 'none';
+            hv.style.opacity = '0';
+            hv.style.transform = 'scale(0.85)';
+            setTimeout(() => {
+                if (hv._row !== row || hv._out) return;
+                hv.style.transition = 'opacity 120ms ease-out, transform 120ms ease-out';
+                hv.style.opacity = '1';
+                hv.style.transform = 'scale(1)';
+            }, 16);
+        }
+        else if (!hv._out && hv.style.opacity != '1' && hv.style.transform != 'scale(0.85)') hv.style.opacity = '1';
     }
-    else hv.style.opacity = '0';
+    else if (hv._pop) hv.style.opacity = '0';
     if (n < 6 && (br.width <= 0 || h <= 0 || n < 2)) setTimeout(() => { if (hv._row === row && hv.style.display != 'none') placeHover(hv, badge, row, n + 1); }, br.width <= 0 || h <= 0 ? 40 : 120);
 }
 let listening = false;
