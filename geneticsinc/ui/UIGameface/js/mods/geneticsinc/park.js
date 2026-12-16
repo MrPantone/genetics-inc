@@ -34,7 +34,13 @@ function tick() {
         return;
     }
     try {
-        markParkList(mine);
+        // 16.12. 17:25 (MrPantone: a renamed animal lost its chips): a name the
+        // park scan does not know asks for a new scan and the animals again
+        // every 5 s, until it is known
+        if (markParkList(mine) > 0 && Date.now() - mineAt > 5000) {
+            mineAt = Date.now();
+            send('GeneticsInc_UI_Mine', 2);
+        }
         watchParkList(() => { if (settings.parkMarks) markParkList(mine); });
     }
     catch (e) {

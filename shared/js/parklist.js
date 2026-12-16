@@ -27,8 +27,9 @@ const CHIP = 22;   // 16.12.: as the trade hub's chips, a bit smaller for the pa
 // storage): a name that two park animals share is told apart by the game's
 // row ID (if it is the GUID), the species, the place and the age in the row
 let pickNoted = 0;
-function pickAnimal(row, cands, sp) {
-    if (cands.length <= 1) return cands[0];
+function pickAnimal(row, cands, sp, strict = false) {
+    if (cands.length <= 1 && !strict) return cands[0];
+    if (!cands.length) return null;
     const rk = rowKey(row);
     const byKey = rk && cands.find(x => x.guid && String(x.guid) == rk);
     if (byKey) return byKey;
@@ -45,6 +46,7 @@ function pickAnimal(row, cands, sp) {
             if (near.length) c = near;
         }
     }
+    if (strict && c.length == cands.length) return null;   // no place or age matched
     if (c.length > 1 && pickNoted < 5) {
         pickNoted++;
         try { console.log(`Park list: ${c.length} animals for one row (${text.slice(0, 60)}), row ID ${rk || 'none'}`); } catch (e) { /* */ }
@@ -53,9 +55,11 @@ function pickAnimal(row, cands, sp) {
 }
 
 // mine: the park animals (name, species, genes); colourOf(a) -> { shows, carries } or null
+// returns how many rows had a name the park scan does not know (renamed)
 export function markParkList(mine, colourOf = colourOfListing) {
     const rows = document.querySelectorAll(PARK_ROW);
-    if (!rows.length) return;
+    let unknownNames = 0;
+    if (!rows.length) return 0;
     const byName = new Map();
     for (const m of mine || []) {
         const k = plain(m.name).trim();
@@ -72,7 +76,11 @@ export function markParkList(mine, colourOf = colourOfListing) {
         const spEl = cell.querySelector('.AnimalListItem_label');
         const cands = byName.get(nameEl ? String(nameEl.textContent || '').trim() : '') || [];
         const sp = spEl ? spEl.textContent : '';
-        const m = pickAnimal(row, cands, sp);
+        // 16.12. 17:25 (MrPantone: a renamed animal lost its chips): until the
+        // next park scan knows the new name, the animal of this species in
+        // the row's place and of the row's age, if it is the only one
+        if (!cands.length) unknownNames++;
+        const m = cands.length ? pickAnimal(row, cands, sp) : pickAnimal(row, (mine || []).filter(x => sameSpecies(speciesLabel(x.species), sp)), sp, true);
         const c0 = m ? colourOf(m) : null;
         const c = c0 ? realOnly(c0, m.species) : null;
         let tag = [...row.children].find(x => x.classList && x.classList.contains(PARK_MARK));
@@ -120,6 +128,7 @@ export function markParkList(mine, colourOf = colourOfListing) {
         }
         catch (e) { /* next round */ }
     });
+    return unknownNames;
 }
 
 // 06.12. (MrPantone: the chips vanished now and then and came back): the game

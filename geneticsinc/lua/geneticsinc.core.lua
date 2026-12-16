@@ -937,7 +937,12 @@ Core._OnPageReady = function(self, oUI, sWhere)
 		return
 	end
 	-- the park page: own animals and colour genes for the park list marks
-	listen(oUI, "GeneticsInc_UI_Mine", 1, function()
+	listen(oUI, "GeneticsInc_UI_Mine", 1, function(nWhy)
+		-- 16.12. (a renamed animal): 2 = the page saw a name the scan does
+		-- not know: the next world advance scans again
+		if tonumber(nWhy) == 2 then
+			self.nLastScan = nil
+		end
 		local Logic = logic()
 		local bM, sText = pcall(function() return Logic and Logic:MineText() or "" end)
 		sendTo(oUI, "GeneticsInc_UI_MineData", bM and sText or "")
