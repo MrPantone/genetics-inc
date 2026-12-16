@@ -1237,6 +1237,27 @@ function headCls(el, c, on) {
 // hover colour, filter button), made once per list header, laid over the gap
 // right of maturity and moved from the header's own boxes, so a new page
 // does not touch it; hover states are set by us, as the game's own tabs do
+// 16.12. 01:03 (MrPantone: the hover of the header like its neighbours): the
+// game tints the whole column while its header is hovered; ours gets a pink
+// band over the colour gap of every row (no pointer events)
+function colHover(on) {
+    for (const o of document.querySelectorAll('.' + FILT_CLASS + '.colhov')) o.remove();
+    if (!on) return;
+    for (const p of intPairs()) {
+        if (p.head || !p.a) continue;
+        const g = gapGeo(p);
+        const row = p.r.closest ? p.r.closest(ROW_SELECTOR) : null;
+        const li = row && (row.querySelector('.MarketAnimalListItem_listRoot') || row);
+        if (!g || !li) continue;
+        if (window.getComputedStyle(li).position == 'static') li.style.position = 'relative';
+        const b = document.createElement('div');
+        b.className = FILT_CLASS + ' colhov';
+        const lr = li.getBoundingClientRect();
+        b.style.cssText = `position:absolute;top:0px;height:100%;z-index:1;pointer-events:none;left:${f2(g.x - lr.left - (li.clientLeft || 0))}px;width:${f2(g.w)}px;`;
+        b.style.backgroundColor = 'rgba(224,90,130,0.2)';
+        li.appendChild(b);
+    }
+}
 function colHeader(lh) {
     const hp = headPair(lh);
     if (!hp) return null;
@@ -1254,8 +1275,8 @@ function colHeader(lh) {
         const lab = h.querySelector('.ManagementListHeadingTab_label');
         if (lab) lab.textContent = tx('Farbe');
         if (tab) {
-            tab.addEventListener('mouseenter', () => headCls(tab, 'hovered', true));
-            tab.addEventListener('mouseleave', () => headCls(tab, 'hovered', false));
+            tab.addEventListener('mouseenter', () => { headCls(tab, 'hovered', true); colHover(true); });
+            tab.addEventListener('mouseleave', () => { headCls(tab, 'hovered', false); colHover(false); });
             tab.addEventListener('click', sortClick);
         }
         const fb = [...h.children].find(e => e !== tab && !(tab && tab.contains(e)));
@@ -1366,7 +1387,7 @@ function filtRows() {
     filtNone = !!filt.sel.size && known.length > 0 && !known.some(r => filtMatch(rowCol(r)));
     for (const row of rows) {
         const li = row.querySelector('.MarketAnimalListItem_listRoot') || row;
-        let veil = [...li.children].find(e => e.classList && e.classList.contains(FILT_CLASS));
+        let veil = [...li.children].find(e => e.classList && e.classList.contains(FILT_CLASS) && e.classList.contains('veil'));
         const c = rowCol(row);
         const want = filt.sel.size && !filtNone && c && c.me && !c.me.unknown && !filtMatch(c);
         if (!want) { if (veil) veil.remove(); continue; }
