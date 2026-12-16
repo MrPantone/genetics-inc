@@ -37,6 +37,12 @@ export function childrenOf(context, timeoutMs = 700) {
     });
 }
 
+// 16.12. (colour sort): a value of the game's data store, e.g. a list
+// item's 'sortField'
+export function setVal(ctx, key, v) {
+    DS.setValue(ctx, key, v);
+}
+
 export function val(ctx, key) {
     try {
         return DS.getValue(ctx, key);

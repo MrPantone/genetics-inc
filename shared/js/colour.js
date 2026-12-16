@@ -450,6 +450,8 @@ export function poolBeaconText(entries) {
 // chance of the young. null when there is nothing to show.
 // { me: {shows, carries, unknown, vis}, partner: {...}|null, young: [{col, pct}]|null, species }
 // young: null = not known (a side unknown), [] = no colour
+const checks = [];
+export const takeColourChecks = () => checks.splice(0);
 function sideOf(x) {
     if (!x || !x.genes) return null;
     const c0 = colourOfListing(x);
@@ -461,6 +463,15 @@ function sideOf(x) {
     // row text never takes it away
     // 14.12.: the game's key names the switch: shown at once, genes or not
     const key = vis ? morphKey(x) : null;
+    // 16.12. 00:59 (MrPantone's warthogs Alake and Juma: genes AA at 1, the
+    // info panel 'Dark-brown coarse hairs'): when the game says plainly that
+    // the coat is the normal one (Default key, or a sex coat), an AA does not
+    // show: it is drawn as carried, and logged for the rule check
+    const plainKey = x.morphDefault || (!vis && morphKey(x) && !morphKey(x).switchNo);
+    if (c && c.shows.length && plainKey && (x.source == 'market' || x.source == 'storage')) {
+        if (checks.length < 100) checks.push(`Colour check: ${x.species} ${x.name} - genes AA at ${c.shows.join(',')}, game says ${x.morphDefault ? 'Default' : String(x.morph || '').replace(/^colour morph\s*/, '')}`);
+        return { shows: [], carries: c.shows.concat(c.carries).sort((p, q) => p - q), unknown: false, vis: '' };
+    }
     if (key && key.switchNo) {
         const n = key.switchNo;
         if (!c) return { shows: [n], carries: [], unknown: false, vis };

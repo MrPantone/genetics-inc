@@ -3,9 +3,9 @@
 // "Zucht 82% - Rufus, Wolf Nord | Seller | zeigt Farbe 1" or, without a
 // partner, the gene average. Moved out of market.js 06.12.
 import { GENES, geneValue, locusValue, scoreOpts } from './genetics.js';
-import { speciesLabel, isCash, onMarketScreen, onStorageScreen } from './gameui.js';
+import { speciesLabel, isCash, onMarketScreen, onStorageScreen, val, setVal } from './gameui.js';
 import { fertileShare, placeOf } from './bestmatch.js';
-import { colourBadgeData, chipColour, colourWord, MORPH_ON, MORPH_OFF } from './colour.js';
+import { colourBadgeData, chipColour, colourWord, MORPH_ON, MORPH_OFF, takeColourChecks } from './colour.js';
 import { tx, txl } from './i18n.js';
 
 export const BADGE_CLASS = 'BL_marketBadge';
@@ -1133,6 +1133,7 @@ export function decorate(listings, pick = badgeFor) {
     try { markSelected(); } catch (e) { badgeError(e, null); }
     try { colourSort(); } catch (e) { badgeError(e, null); }
     try { colourFilter(); } catch (e) { badgeError(e, null); }
+    for (const m of takeColourChecks()) badgeNote(m);
 }
 
 // the list's text without our badges: a new signature = new rows to read
@@ -1148,25 +1149,34 @@ export function rowSignature() {
 // must be flex and a row must really move, else everything is undone and
 // logged. Off again on the next click, another header click, a new set of
 // rows (page or filter) or when the check fails.
-let sortOn = false, sortRows = '', sortLeft = [];
+// 16.12. 00:58 (MrPantone: in the trade centre we should be able to sort by
+// colour; the log said 'order has no effect' every time): the game's list
+// is ordered by the engine from each item's data value 'sortField' (the
+// list binds its collection with that field and the header sorts set it).
+// Our sort writes a colour rank into the 'sortField' of every animal of the
+// list, so the game itself puts the rows in that order, and selection and
+// actions keep their animal. Shown (lowest switch first), carried, none,
+// unknown last; a second click reverses, a third gives the game's order
+// back (old values restored), as does a game header click or a new page.
+let sortOn = false, sortDir = 1, sortRows = '', sortSaved = [];
 const rowsKey = rows => rows.map(r => { const b = r.querySelector('.' + BADGE_CLASS); return b ? b.dataset.t || '' : ''; }).sort().join('|');
-function outerOf(row) {
-    let el = row;
-    while (el.parentElement && el.parentElement.querySelectorAll(ROW_SELECTOR).length == 1) el = el.parentElement;
-    return el;
-}
-function sortRank(row) {
-    const b = row.querySelector('.' + BADGE_CLASS), c = b && b._colour && b._colour.me;
-    if (!c || c.unknown && !c.vis) return 300;
-    if (c.shows && c.shows.length) return Math.min(...c.shows);
-    if (c.carries && c.carries.length) return 100 + Math.min(...c.carries);
+const LIST_PATH = { market: ['hubAnimalsData', 'animalMarketData', 'list'], storage: ['hubAnimalsData', 'animalStorageData', 'list'] };
+function sortRankOf(l) {
+    let d = null;
+    try { d = colourBadgeData(l, null); } catch (e) { d = null; }
+    const c = d && d.me;
+    if (c && c.unknown) return 300;
+    if (!c) return 200;
+    if (c.shows.length) return Math.min(...c.shows);
+    if (c.carries.length) return 100 + Math.min(...c.carries);
     return 200;
 }
 function sortOff(why) {
-    for (const el of sortLeft) if (el.style.order) el.style.order = '';
-    sortLeft = [];
+    for (const [ctx, old] of sortSaved) try { setVal(ctx, 'sortField', old); } catch (e) { /* the list is gone */ }
+    sortSaved = [];
     if (sortOn && why) badgeNote(`Colour sort: off (${why})`);
     sortOn = false;
+    sortDir = 1;
     sortButtonState();
 }
 function sortButtonState() {
@@ -1175,40 +1185,44 @@ function sortButtonState() {
     if (btn.classList.contains('head')) {
         const lab = btn.querySelector('.ManagementListHeadingTab_label');
         if (lab && lab.textContent != tx('Farbe')) lab.textContent = tx('Farbe');
-        headCls(btn.querySelector('.ManagementListHeadingTab_root'), 'toggled', sortOn);
+        const tab = btn.querySelector('.ManagementListHeadingTab_root');
+        headCls(tab, 'toggled', sortOn);
+        let ar = tab && tab.querySelector('.ManagementListHeadingTab_arrow');
+        if (tab && !ar) { ar = document.createElement('div'); ar.className = 'ManagementListHeadingTab_arrow'; tab.appendChild(ar); }
+        if (ar) { headCls(ar, 'hide', !sortOn); headCls(ar, 'isUp', sortOn && sortDir > 0); headCls(ar, 'toggled', sortOn); }
         return;
     }
     const t = tx('Farbe') + (sortOn ? ' \u25BC' : '');
     if (btn.textContent != t) btn.textContent = t;
     btn.style.color = sortOn ? '#E05A82' : '#5A5048';
 }
-function sortApply(rows, check) {
-    const outs = rows.map(outerOf);
-    const box = outs[0] && outs[0].parentElement;
-    if (!box || outs.some(o => o.parentElement !== box)) return 'rows in different containers';
-    const disp = (window.getComputedStyle(box).display || '');
-    if (check && !/flex/.test(disp)) return `container is ${disp || 'unknown'}, not flex`;
-    const want = rows.map((r, i) => [sortRank(r) * 1000 + i, i]).sort((a, b) => a[0] - b[0]);
-    const before = check ? outs.map(o => o.getBoundingClientRect().top) : null;
-    want.forEach(([, i], pos) => { const v = String(pos + 1); if (outs[i].style.order != v) outs[i].style.order = v; });
-    sortLeft = outs;
-    if (check) {
-        const moved = want.some(([, i], pos) => pos != i);
-        const after = outs.map(o => o.getBoundingClientRect().top);
-        if (moved && after.every((t, i) => Math.abs(t - before[i]) < 0.5)) return 'order has no effect';
-    }
+function sortSet() {
+    const src = onStorageScreen() ? 'storage' : (onMarketScreen() ? 'market' : '');
+    const ls = src && lastDecorate ? lastDecorate[0].filter(l => l.source == src && l.key) : [];
+    if (ls.length < 2) return 'no animals';
+    const path = LIST_PATH[src];
+    const items = ls.map(l => { const ctx = path.concat(l.key); return { ctx, old: val(ctx, 'sortField'), r: sortRankOf(l) }; });
+    if (items.every(x => x.old === undefined)) return 'the list has no sortField';
+    if (!sortSaved.length) sortSaved = items.map(x => [x.ctx, x.old]);
+    const num = typeof items[0].old == 'number';
+    const byOld = items.map((x, i) => [x, i]).sort((p, q) => (p[0].old < q[0].old ? -1 : (p[0].old > q[0].old ? 1 : p[1] - q[1])));
+    byOld.forEach(([x], i) => {
+        const r = x.r >= 300 ? 300 : (sortDir > 0 ? x.r : 299 - x.r);
+        const v = r * 10000 + i;
+        setVal(x.ctx, 'sortField', num ? v : String(v).padStart(8, '0'));
+    });
+    badgeNote(`Colour sort: ${src}, ${items.length} animals, ${sortDir > 0 ? 'up' : 'down'} (sortField was ${typeof items[0].old})`);
     return '';
 }
 function sortClick(e) {
     e.stopPropagation();
     e.preventDefault();
-    if (sortOn) { sortOff('click'); return; }
-    const rows = [...document.querySelectorAll(ROW_SELECTOR)];
-    const why = rows.length > 1 ? sortApply(rows, true) : 'no rows';
+    if (sortOn && sortDir < 0) { sortOff('click'); return; }
+    if (sortOn) sortDir = -1;
+    const why = sortSet();
     if (why) { sortOn = true; sortOff(''); badgeNote(`Colour sort: not possible (${why})`); return; }
     sortOn = true;
-    sortRows = rowsKey(rows);
-    badgeNote('Colour sort: on');
+    sortRows = rowsKey([...document.querySelectorAll(ROW_SELECTOR)]);
     sortButtonState();
 }
 // a state class (hovered, toggled, filtersApplied) on an element and on all
@@ -1277,10 +1291,7 @@ function colourSort() {
                 bar.addEventListener('click', e => { if (sortOn && !isOurNode(e.target)) sortOff('game column sort'); }, true);
             }
         }
-        if (!sortOn) return;
-        const rows = [...document.querySelectorAll(ROW_SELECTOR)];
-        if (!rows.length || rowsKey(rows) != sortRows) { sortOff('new page or filter'); return; }
-        if (sortApply(rows, false)) sortOff('rows rebuilt');
+        sortKeep();
         return;
     }
     const geo = (badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle) ? colGeometry() : null;
@@ -1314,10 +1325,20 @@ function colourSort() {
         const op = labelWait ? '0' : '1';
         if (btn.style.opacity != op) btn.style.opacity = op;
     }
+    sortKeep();
+}
+// a market page is 12 offers: a new page ends the sort; the storage list
+// is one list (rows come and go while scrolling): new animals get their rank
+function sortKeep() {
     if (!sortOn) return;
-    const rows = [...document.querySelectorAll(ROW_SELECTOR)];
-    if (!rows.length || rowsKey(rows) != sortRows) { sortOff('new page or filter'); return; }
-    if (sortApply(rows, false)) sortOff('rows rebuilt');
+    if (onMarketScreen()) {
+        const rows = [...document.querySelectorAll(ROW_SELECTOR)];
+        if (!rows.length || rowsKey(rows) != sortRows) sortOff('new page or filter');
+        return;
+    }
+    if (!onStorageScreen()) { sortOff('left the list'); return; }
+    const n = lastDecorate ? lastDecorate[0].filter(l => l.source == 'storage' && l.key).length : 0;
+    if (n != sortSaved.length) { const d = sortDir; sortOff(''); sortDir = d; if (!sortSet()) { sortOn = true; sortButtonState(); } }
 }
 
 // ---- 16.12. 00:25 (MrPantone: "you cannot search yet"): a funnel right of the

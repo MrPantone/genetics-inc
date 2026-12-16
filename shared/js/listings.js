@@ -60,6 +60,9 @@ export async function readRows(path = MARKET_LIST, sSource = 'market') {
             age: ageM ? `${Number(ageM[1]).toFixed(1)} y` : plain(val(ctx, 'age')),
             // "[Warthog_Common_Variation_Default_Value333]" = normal colouring
             morph: /Default/i.test(morphRaw) ? '' : 'colour morph ' + morphRaw,
+            // 16.12. (MrPantone's warthogs Alake, Juma: genes AA at 1, the game says
+            // the normal coat): the game's explicit 'normal' is kept
+            morphDefault: /_Variation_Default_/i.test(morphRaw),
             price: sSource == 'market' ? val(ctx, 'auctionPrice') : undefined,
             priceNum: sSource == 'market' ? priceNumber(val(ctx, 'auctionPrice')) : null,
             // seller zoo and currency of an offer (the game's list item fields)
