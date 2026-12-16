@@ -591,7 +591,7 @@ function paintColumn(row, geo, sp, cols, young) {
     const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
     const li = row.querySelector('.MarketAnimalListItem_listRoot') || row, lr = li.getBoundingClientRect();
     const at = gapOn && mat0 && mat0._blGap ? offsetIn(mat0, ref) : null;
-    const left = at ? `${f2(at.x + cellEnd(mat0) + Math.max(0, (INT_W * remPx() - fig.w) / 2))}px`
+    const left = at ? `${f2(at.x - padL(ref) + cellEnd(mat0) + Math.max(0, (INT_W * remPx() - fig.w) / 2))}px`
         : `${f2(span.x + Math.max(0, (span.w - fig.w) / 2) - rr.left - (ref.clientLeft || 0))}px`;
     // 16.12. 00:26 (MrPantone: after scrolling the first row's chip sat above
     // its row): the row's place from the layout offsets (not cut by the
@@ -1564,6 +1564,10 @@ function offsetIn(e, anc) {
     while (n && n !== anc) { x += n.offsetLeft || 0; y += n.offsetTop || 0; n = n.offsetParent; }
     return n === anc ? { x, y } : null;
 }
+// 16.12. 02:15 (MrPantone's screenshots: band and chips ~20 px right of the
+// header in every row): the UI engine places an absolute child from its
+// container's CONTENT box, not the padding box: its left padding is taken off
+function padL(e) { return e ? parseFloat(getComputedStyle(e).paddingLeft) || 0 : 0; }
 function cellEnd(e) { return Math.max(0, (e.offsetWidth || 0) - (e.clientLeft || 0)); }
 function anchorIn(e) { if (e.style.position != 'relative') e.style.position = 'relative'; }
 function colHover(on) {
@@ -1580,7 +1584,7 @@ function colHover(on) {
         if (!at) continue;
         const b = document.createElement('div');
         b.className = FILT_CLASS + ' colhov';
-        b.style.cssText = `position:absolute;top:0px;height:${f2(li.clientHeight || li.offsetHeight)}px;left:${f2(at.x - (li.clientLeft || 0) + cellEnd(p.a))}px;width:${f2(INT_W * remPx())}px;z-index:1;pointer-events:none;background-color:rgba(224,90,130,0.2);`;
+        b.style.cssText = `position:absolute;top:0px;height:${f2(li.clientHeight || li.offsetHeight)}px;left:${f2(at.x - (li.clientLeft || 0) - padL(li) + cellEnd(p.a))}px;width:${f2(INT_W * remPx())}px;z-index:1;pointer-events:none;background-color:rgba(224,90,130,0.2);`;
         li.appendChild(b);
         if (!bandNoted && (li.offsetHeight || 0) > 0) {
             bandNoted = true;
@@ -1608,8 +1612,22 @@ function colHeader(lh) {
         const lab = h.querySelector('.ManagementListHeadingTab_label');
         if (lab) lab.textContent = tx('Farbe');
         if (tab) {
-            tab.addEventListener('mouseenter', () => { headCls(tab, 'hovered', true); colHover(true); });
-            tab.addEventListener('mouseleave', () => { headCls(tab, 'hovered', false); colHover(false); });
+            // 16.12. 02:16 (MrPantone's comparison with the game's Maturity
+            // hover): only the header cell is tinted, all of it with the
+            // funnel, no band in the rows: the tab's hover colour is taken
+            // over by the whole cell
+            const on = v => {
+                headCls(tab, 'hovered', v);
+                if (v) {
+                    const cs = getComputedStyle(tab);
+                    h.style.backgroundColor = cs.backgroundColor;
+                    h.style.borderRadius = cs.borderRadius;
+                    tab.style.backgroundColor = 'transparent';
+                }
+                else { h.style.backgroundColor = ''; tab.style.backgroundColor = ''; }
+            };
+            h.addEventListener('mouseenter', () => on(true));
+            h.addEventListener('mouseleave', () => on(false));
             // inside the game's maturity cell: our clicks stay ours
             tab.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); sortClick(e); });
             for (const ev of ['mousedown', 'mouseup']) h.addEventListener(ev, e => e.stopPropagation());
