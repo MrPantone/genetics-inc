@@ -3,7 +3,7 @@
 // "Zucht 82% - Rufus, Wolf Nord | Seller | zeigt Farbe 1" or, without a
 // partner, the gene average. Moved out of market.js 06.12.
 import { GENES, geneValue, locusValue, scoreOpts } from './genetics.js';
-import { speciesLabel, isCash, onMarketScreen, onStorageScreen, val } from './gameui.js';
+import { speciesLabel, isCash, onMarketScreen, onStorageScreen, val, plain } from './gameui.js';
 import { fertileShare, placeOf } from './bestmatch.js';
 import { colourBadgeData, chipColour, colourWord, MORPH_ON, MORPH_OFF, takeColourChecks } from './colour.js';
 import { tx, txl } from './i18n.js';
@@ -1426,6 +1426,7 @@ function badgeError(e, l) {
 }
 let lastDecorate = null;
 const keyNoted = new Set();
+let mismatchN = 0;
 // the game's context key of a row (its list item's last context part), or ''
 export function rowKey(row) {
     for (let n = row, i = 0; n && i < 4; n = n.parentElement, i++) {
@@ -1447,7 +1448,11 @@ export function decorate(listings, pick = badgeFor) {
     const taken = new Set(), rowOfL = new Map();
     const src = onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : '');
     const keyStat = [0, 0, 0];
-    const byKey = new Map(listings.filter(x => x.key != null && (!src || x.source == src)).map(x => [String(x.key), x]));
+    // 16.12. 15:30 (MrPantone's puffer Ratna, blue, got a warthog's grey
+    // 'Leucistic' chip): animals remembered from an earlier page keep their
+    // keys, and the game gives those keys to other animals later; only the
+    // animals on the page now count, and the name must be in the row
+    const byKey = new Map(listings.filter(x => x.key != null && (!src || x.source == src) && x.onPage !== false).map(x => [String(x.key), x]));
     document.querySelectorAll(ROW_SELECTOR).forEach(row => {
         let l = null;
         // 16.12. 14:45 (MrPantone: not every chip; two Jumas, two Alakes, two
@@ -1455,7 +1460,16 @@ export function decorate(listings, pick = badgeFor) {
         // context; its key is the animal's own ID, the name only where it
         // cannot be read
         const rk = rowKey(row);
-        if (rk) { l = byKey.get(rk) || null; if (l && taken.has(l)) l = null; if (l) taken.add(l); }
+        if (rk) {
+            l = byKey.get(rk) || null;
+            const rt = plain(row.textContent || ''), sl = plain(speciesLabel(l ? l.species : ''));
+            if (l && sl && !rt.includes(sl)) {
+                if (mismatchN++ < 10) badgeNote(`Species mismatch: row ${rt.slice(0, 50)} vs data ${l.name} (${sl}), ID ${rk}`);
+                l = null;
+            }
+            if (l && (taken.has(l) || !rt.includes(plain(l.name)))) l = null;
+            if (l) taken.add(l);
+        }
         keyStat[rk ? (l ? 0 : 1) : 2]++;
         if (!l) try { l = listingOfRow(row, byName, taken); } catch (e) { l = null; }
         // 15.12. 19:09 (MrPantone: Pim's chip, earlier his badge, came and went
