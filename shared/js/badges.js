@@ -1687,17 +1687,34 @@ function sortLook() {
         if (t.style.backgroundColor != 'transparent') { t.style.backgroundColor = 'transparent'; lookTouched.add(t); }
         for (const a of t.querySelectorAll('.ManagementListHeadingTab_arrow')) if (a.style.display != 'none') { a._blDisp = a.style.display; a.style.display = 'none'; lookTouched.add(a); }
     }
+    let x0 = null;
     for (const row of document.querySelectorAll(ROW_SELECTOR)) {
         const li = row.querySelector('.MarketAnimalListItem_listRoot') || row;
         anchorIn(li);
+        // check only: a row whose content stands apart from the first one's
+        const fc = [...li.children].find(c => !isOurNode(c));
+        if (fc) { const dx = Math.round(fc.getBoundingClientRect().left - li.getBoundingClientRect().left); if (x0 == null) x0 = dx; else if (Math.abs(dx - x0) > 2) badgeNote(`Row offset: ${row._bl ? row._bl.name : '?'} dx=${dx - x0}`); }
         const hc = headCol(li);
         if (!hc) continue;
-        const css = `position:absolute;top:0px;height:${f2(li.clientHeight || li.offsetHeight)}px;left:${f2(hc.x)}px;width:${f2(hc.w)}px;z-index:0;pointer-events:none;background-color:${sortedBg || 'rgba(224,90,130,0.2)'};`;
+        const css = `position:absolute;top:0px;height:${f2(li.clientHeight || li.offsetHeight)}px;left:${f2(hc.x)}px;width:${f2(hc.w)}px;z-index:1;margin:0px;pointer-events:none;background-color:${HEAD_PINK};`;
+        // 16.12. 12:20 (MrPantone's video: rows moved right while sorted, no
+        // band): put in front of the row's content the band took a place in
+        // the layout; it goes after it now, like the chips
         let b = [...li.children].find(x => x.classList && x.classList.contains('colsort'));
-        if (!b) { b = document.createElement('div'); b.className = FILT_CLASS + ' colsort'; li.insertBefore(b, li.firstChild); }
+        if (!b) { b = document.createElement('div'); b.className = FILT_CLASS + ' colsort'; }
+        if (li.lastChild !== b && !(li.lastChild && li.lastChild.classList && li.lastChild.classList.contains(COL_CLASS) && b.nextSibling === li.lastChild)) li.appendChild(b);
         if (b._css != css) { b._css = css; b.style.cssText = css; }
     }
 }
+function headTint(h) {
+    const tab = h && h.querySelector('.ManagementListHeadingTab_root');
+    if (!tab) return;
+    if (tab.style.backgroundColor != 'transparent') tab.style.backgroundColor = 'transparent';
+    const bg = h._blHov || sortOn ? HEAD_PINK : '';
+    if (h.style.backgroundColor != bg) h.style.backgroundColor = bg;
+    if (!h.style.borderRadius) { const r = getComputedStyle(tab).borderRadius; if (r) h.style.borderRadius = r; }
+}
+const HEAD_PINK = 'rgba(231,124,152,0.2)';
 function sortButtonState() {
     try { sortLook(); } catch (e) { badgeError(e, null); }
     const btn = document.querySelector('.' + SORT_CLASS);
@@ -1707,6 +1724,7 @@ function sortButtonState() {
         if (lab && lab.textContent != tx('Farbe')) lab.textContent = tx('Farbe');
         const tab = btn.querySelector('.ManagementListHeadingTab_root');
         headCls(tab, 'toggled', sortOn);
+        headTint(btn);
         let ar = tab && tab.querySelector('.ManagementListHeadingTab_arrow');
         if (tab && !ar) { ar = document.createElement('div'); ar.className = 'ManagementListHeadingTab_arrow'; tab.appendChild(ar); }
         if (ar) { headCls(ar, 'hide', !sortOn); headCls(ar, 'isUp', sortOn && sortDir > 0); headCls(ar, 'toggled', sortOn); }
@@ -1862,15 +1880,15 @@ function colHeader(lh) {
             // hover): only the header cell is tinted, all of it with the
             // funnel, no band in the rows: the tab's hover colour is taken
             // over by the whole cell
+            // 16.12. 12:20 (MrPantone's video: our hover tint came only now and
+            // then, the maturity funnel stayed pink): our header sits inside
+            // the game's maturity cell, so the game never hears the mouse
+            // leave its funnel; its hover marks are taken off while ours is
+            // on, and our tint is the game's own (pink at 0.2), hovered or sorted
             const on = v => {
-                headCls(tab, 'hovered', v);
-                if (v) {
-                    const cs = getComputedStyle(tab);
-                    h.style.backgroundColor = cs.backgroundColor;
-                    h.style.borderRadius = cs.borderRadius;
-                    tab.style.backgroundColor = 'transparent';
-                }
-                else { h.style.backgroundColor = ''; tab.style.backgroundColor = ''; }
+                h._blHov = v;
+                if (v) for (const e of [hp.a, ...hp.a.querySelectorAll('.hovered')]) if (!isOurNode(e) && e.classList) e.classList.remove('hovered');
+                headTint(h);
             };
             // 16.12. 11:50 (MrPantone's video: no hover on our header at all):
             // mouseenter/leave do not come here; the page's own mouse moves
