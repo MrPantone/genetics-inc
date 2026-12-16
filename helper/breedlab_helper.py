@@ -54,7 +54,10 @@ import chainlearn as CL
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.10.4"
+VERSION = "1.10.5"
+# 1.10.5 (16.12., MrPantone: after quitting, the game's crash reporter keeps the
+# old PlanetZoo2.exe alive for minutes): a second game process = the new
+# game; the helper leaves the old one at once
 # 1.10.4 (15.12.): Genetics Inc. flavour copies its log to gi.log too
 # 1.9.0 (09.12., a small game patch after 06.12. broke both fixed chains
 # below and nobody wants to run scan scripts after every patch): the helper
@@ -1358,10 +1361,24 @@ class Helper:
 
 # --------------------------------------------------------------------------- the game process
 
-def attach():
+def game_pids() -> list[int]:
+    import pymem.process
+    try:
+        return [p.th32ProcessID for p in pymem.process.list_processes()
+                if p.szExeFile.decode(errors="ignore").lower() == GAME.lower()]
+    except Exception:
+        return []
+
+
+def attach(skip: set | None = None):
     import pymem
     try:
-        return pymem.Pymem(GAME)
+        pids = [p for p in game_pids() if p not in (skip or set())]
+        if not pids:
+            return None
+        pm = pymem.Pymem()
+        pm.open_process_from_id(pids[-1])
+        return pm
     except Exception:
         return None
 
@@ -1388,8 +1405,10 @@ def run() -> None:
     status(phase="waiting for Planet Zoo 2", game=False, error="")
     helper = Helper(files)
     threading.Thread(target=crash_window_watch, daemon=True).start()
+    skip: set[int] = set()           # 1.10.5: old game processes left behind
     while True:
-        pm = attach()
+        skip &= set(game_pids())
+        pm = attach(skip)
         if pm is None:
             time.sleep(IDLE)
             continue
@@ -1415,6 +1434,11 @@ def run() -> None:
             try:
                 t0 = time.time()
                 helper.tick(pm, read)
+                others = [p for p in game_pids() if p != pm.process_id and p not in skip]
+                if others:
+                    say(f"Spielprozess gewechselt: pid {pm.process_id} -> {others[-1]}")
+                    skip.add(pm.process_id)
+                    break
                 if waiting:
                     say(f"bereit nach {time.time() - waited_at:.0f} s Warten ({waiting})")
                 waiting = ""
