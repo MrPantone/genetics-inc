@@ -1388,6 +1388,7 @@ export function decorate(listings, pick = badgeFor) {
     lastDecorate = [listings, pick];
     ensureStyle();
     try { colIntegrate(); } catch (e) { badgeError(e, null); colRevert('error ' + String((e && e.message) || e)); }
+    if (sortOn || lookTouched.size) try { sortLook(); } catch (e) { badgeError(e, null); }
     // longest names first, so "Ali" does not match the row of "Alina"
     const byName = listings.filter(x => x.name).sort((a, b) => b.name.length - a.name.length);
     const taken = new Set();
@@ -1584,6 +1585,19 @@ function listOrder(inst, f) {
             base.style.opacity = '0.995';
             const raf = window.requestAnimationFrame || (f => setTimeout(f, 16));
             raf(() => { base.style.opacity = ''; raf(() => { base.style.opacity = '0.999'; raf(() => { base.style.opacity = ''; }); }); });
+            // 16.12. 11:55 (MrPantone's video: after the click our badges showed
+            // the new order while the game's names, portraits and prices
+            // still showed the old one until a hover): the engine kept the
+            // old text pictures; each text of the rows is written once more,
+            // which makes it draw them anew
+            raf(() => raf(() => {
+                let n = 0;
+                for (const row of document.querySelectorAll(ROW_SELECTOR)) {
+                    const w = document.createTreeWalker(row, 4);
+                    for (let t = w.nextNode(); t; t = w.nextNode()) if (!isOurNode(t.parentNode)) { t.nodeValue = t.nodeValue; n++; }
+                }
+                if (!textKickNoted) { textKickNoted = true; badgeNote(`Colour sort: row texts redrawn after the rebuild (${n} texts)`); }
+            }));
         }
         if (f === sortCmp) setTimeout(() => {
             const r0 = document.querySelector(ROW_SELECTOR), want = it[0] && sortRank.size ? [...sortRank.entries()].sort((a, b) => a[1] - b[1])[0] : null;
@@ -1594,7 +1608,7 @@ function listOrder(inst, f) {
     inst._blSeq = seq;
     return r;
 }
-let rebuiltNoted = false;
+let rebuiltNoted = false, textKickNoted = false;
 const chipMissAt = new Map();
 // 16.12. 09:47 (MrPantone: the sort must survive a click on a row): is our
 // order still the one on screen after the game handled the click?
@@ -1627,7 +1641,45 @@ function sortOff(why) {
     sortDir = 1;
     sortButtonState();
 }
+// 16.12. 11:55 (MrPantone's video: with the colour sort on, the Maturity
+// column kept its arrow and its pink band): the game knows only its own sort;
+// while ours is on its sorted column loses band and arrow (inline styles,
+// taken off again when ours ends) and our column gets the band
+const lookTouched = new Set();
+let sortedBg = '';
+function sortLook() {
+    if (!sortOn) {
+        for (const e of lookTouched) { e.style.backgroundColor = ''; if (e._blDisp != null) { e.style.display = e._blDisp; e._blDisp = null; } }
+        lookTouched.clear();
+        for (const o of document.querySelectorAll('.' + FILT_CLASS + '.colsort')) o.remove();
+        return;
+    }
+    for (const c of document.querySelectorAll('.MarketAnimalListItem_container.sortedColumn')) {
+        if (!c.style.backgroundColor && !sortedBg) { const b = getComputedStyle(c).backgroundColor; if (b && !/rgba\(0, 0, 0, 0\)|transparent/.test(b)) sortedBg = b; }
+        if (c.style.backgroundColor != 'transparent') { c.style.backgroundColor = 'transparent'; lookTouched.add(c); }
+    }
+    const lh = listHead();
+    if (lh) for (const t of lh.querySelectorAll('.ManagementListHeadingTab_root.toggled')) {
+        if (isOurNode(t)) continue;
+        if (t.style.backgroundColor != 'transparent') { t.style.backgroundColor = 'transparent'; lookTouched.add(t); }
+        for (const a of t.querySelectorAll('.ManagementListHeadingTab_arrow')) if (a.style.display != 'none') { a._blDisp = a.style.display; a.style.display = 'none'; lookTouched.add(a); }
+    }
+    for (const p of intPairs()) {
+        if (p.head || !p.a || !p.a._blGap) continue;
+        const row = p.r.closest ? p.r.closest(ROW_SELECTOR) : null;
+        const li = row && (row.querySelector('.MarketAnimalListItem_listRoot') || row);
+        if (!li) continue;
+        anchorIn(li);
+        const at = offsetIn(p.a, li);
+        if (!at) continue;
+        const css = `position:absolute;top:0px;height:${f2(li.clientHeight || li.offsetHeight)}px;left:${f2(at.x - (li.clientLeft || 0) - padL(li) + cellEnd(p.a))}px;width:${f2(INT_W * remPx())}px;z-index:0;pointer-events:none;background-color:${sortedBg || 'rgba(224,90,130,0.2)'};`;
+        let b = [...li.children].find(x => x.classList && x.classList.contains('colsort'));
+        if (!b) { b = document.createElement('div'); b.className = FILT_CLASS + ' colsort'; li.insertBefore(b, li.firstChild); }
+        if (b._css != css) { b._css = css; b.style.cssText = css; }
+    }
+}
 function sortButtonState() {
+    try { sortLook(); } catch (e) { badgeError(e, null); }
     const btn = document.querySelector('.' + SORT_CLASS);
     if (!btn) return;
     if (btn.classList.contains('head')) {
