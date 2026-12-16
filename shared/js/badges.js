@@ -49,7 +49,7 @@ export function badgeFor(l) {
         // 14.12. (MrPantone, colour display variant B): colours at the animal's
         // picture, the partner's chips right after its name, see paintColour
         const colour = o.colour ? colourBadgeData(l, l.best.m) : null;
-        if (colour) colour.partnerName = l.best.m.name;
+        if (colour) { colour.partnerName = l.best.m.name; colour.animalName = l.name; }
         if (!o.partner) return { text: txl`Zucht ${s}%${zoo}${old}`, tone, colour };
         const text = txl`Zucht ${s}% - ${l.best.m.name}${place}${zoo}${old}`;
         const at = text.indexOf(' - ' + l.best.m.name);
@@ -874,39 +874,79 @@ function paintColour(row, badge, on) {
         }
     }
     }
-    // the hover badge: right of the breeding badge, same height, font and
-    // rounding, PZ2 pink with white text; one text node
+    // 16.12. 01:19 (MrPantone's pick B): the hover is a small light card above
+    // the row (below the badge line for a row at the list's top edge): a title
+    // 'animal × partner' and the lines Tier / Partner / Junge, chips with
+    // names, the young with their shares; behind the young pill, never on it
     let hv = ourChild(row, HOVER_CLASS);
     if (!on || badge.style.display == 'none') { if (hv) hv.style.display = 'none'; return; }
     if (!hv) {
         hv = document.createElement('div');
         hv.className = HOVER_CLASS;
-        hv.style.cssText = 'position:absolute;z-index:5;padding:0 7px;border-radius:8px;box-sizing:border-box;'
-            + 'font-weight:bold;pointer-events:none;white-space:nowrap;';
-        hv.style.backgroundColor = '#E77B98';
-        hv.style.color = '#FFFFFF';
+        hv.style.cssText = 'position:absolute;z-index:30;pointer-events:none;background-color:#FFF7E8;border-radius:12px;'
+            + 'box-shadow:0px 2px 8px rgba(0,0,0,0.3);padding:6px 10px 7px 10px;display:flex;flex-direction:column;opacity:0;';
         row.appendChild(hv);
     }
-    const t = longText(c);
-    if (hv.textContent != t) hv.textContent = t;
-    hv.style.display = 'block';
-    hv.style.top = badge.style.top;
-    hv.style.fontSize = badge.style.fontSize;
-    placeHover(hv, badge, 0);
+    const key = JSON.stringify([c.me, c.partner, c.young, c.partnerName, c.animalName]);
+    if (hv.dataset.k != key) { hv.dataset.k = key; hoverCard(hv, c); }
+    hv.style.display = 'flex';
+    placeHover(hv, badge, row, 0);
+}
+function hoverCard(hv, c) {
+    const sp = c.species;
+    hv.textContent = '';
+    const el = (css, t) => { const d = document.createElement('div'); d.style.cssText = css; if (t != null) d.textContent = t; return d; };
+    const title = [c.animalName, c.partner ? c.partnerName : ''].filter(Boolean).join(' × ');
+    if (title) hv.appendChild(el('font-size:12px;font-weight:bold;color:#B04A63;white-space:nowrap;margin-bottom:3px;', title));
+    const line = label => {
+        const l = el('display:flex;flex-direction:row;align-items:center;min-height:20px;margin-top:1px;');
+        l.appendChild(el('width:52px;flex-shrink:0;font-size:11px;font-weight:bold;color:#8A7C6C;white-space:nowrap;', label));
+        hv.appendChild(l);
+        return l;
+    };
+    const word = s2 => el('font-size:12px;font-weight:bold;color:#5A5048;white-space:nowrap;margin:0 10px 0 4px;', s2);
+    const side = (l, x) => {
+        if (!x || x.unknown && !x.vis) { l.appendChild(pillChip(16, '?', '#D9D2C7', '#A59C90', '#5A5048')); l.appendChild(word('?')); return; }
+        const cl = colourList(sp, x);
+        if (!cl.length) { l.appendChild(word(tx('ohne Farbe'))); return; }
+        for (const [col, shown, n, hid] of cl) {
+            l.appendChild(ownChip(18, col, shown, n, !!hid));
+            const w = colourWord(sp, n, n == x.shows.slice().sort((p, q) => p - q)[0] || !n ? x.vis : '');
+            l.appendChild(word(!shown ? `${tx('trägt')} ${w}` : (hid ? `${w} ${tx('verdeckt')}` : w)));
+        }
+    };
+    side(line(tx('Tier')), c.me);
+    if (!c.partner) return;
+    side(line(tx('Partner')), c.partner);
+    const yl = line(tx('Junge'));
+    if (!c.young) { yl.appendChild(pillChip(16, '?', '#D9D2C7', '#A59C90', '#5A5048')); return; }
+    const ys = c.young.slice().sort((p, q) => p.col - q.col);
+    const none = Math.max(0, 100 - ys.reduce((t, y) => t + y.pct, 0));
+    for (const y of ys) { yl.appendChild(ownChip(18, chipColour(sp, y.col, '')[0], true, y.col)); yl.appendChild(word(`${y.pct} % ${colourWord(sp, y.col)}`)); }
+    if (none > 0) { yl.appendChild(pillChip(16, '–', '#FBF3E4', '#C9B79C', '#8A7C6C')); yl.appendChild(word(ys.length ? `${none} %` : tx('ohne Farbe'))); }
 }
 // 06.12. (MrPantone: on a new page the colour badge first lay over the
 // breeding badge): right after a text change the breeding badge has no width
-// yet; stay invisible until it has, then sit right of it (and again a moment
-// later, when the game's layout has settled)
-function placeHover(hv, badge, n) {
-    const w = badge.offsetWidth || 0, h = badge.offsetHeight || 0;
-    if (w > 0) {
-        hv.style.left = `${(badge.offsetLeft || 86) + w + 4}px`;
-        if (h > 0) { hv.style.height = `${h}px`; hv.style.lineHeight = `${h}px`; }
+// yet; stay invisible until it has. The card sits above the row, left at the
+// badge; a row at the list's clipped top edge gets it beside the young pill
+function placeHover(hv, badge, row, n) {
+    const w = badge.offsetWidth || 0, h = hv.offsetHeight || 0;
+    if (w > 0 && h > 0) {
+        const bl = badge.offsetLeft || 86, bt = badge.offsetTop || 0;
+        const rr = row.getBoundingClientRect();
+        if (rr.top - h - 6 >= clipTop(row)) {
+            hv.style.left = `${bl}px`;
+            hv.style.top = `${f2(bt - h - 4)}px`;
+        }
+        else {
+            const pill = badge.querySelector('.' + PILL_CLASS), pw = pill ? (pill.offsetWidth || 0) + 6 : 0;
+            hv.style.left = `${f2(bl + w + pw + 8)}px`;
+            hv.style.top = `${f2(bt)}px`;
+        }
         hv.style.opacity = '1';
     }
     else hv.style.opacity = '0';
-    if (n < 6 && (w <= 0 || n < 2)) setTimeout(() => { if (hv.parentElement && hv.style.display != 'none') placeHover(hv, badge, n + 1); }, w <= 0 ? 40 : 120);
+    if (n < 6 && (w <= 0 || h <= 0 || n < 2)) setTimeout(() => { if (hv.parentElement && hv.style.display != 'none') placeHover(hv, badge, row, n + 1); }, w <= 0 || h <= 0 ? 40 : 120);
 }
 let listening = false;
 function ensureStyle() {

@@ -299,7 +299,7 @@ const EN = {
     'Schwarm': 'Shoal',
     'zeigt': 'shows',
     'trägt': 'carries',
-    'Junge': 'Young',
+    'Junge': 'Young', 'Tier': 'Animal', 'Partner': 'Partner',
     'keine Farbe': 'no colour',
     'ohne Farbe': 'no colour',
     'und': 'and',
