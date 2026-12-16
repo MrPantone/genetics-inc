@@ -54,7 +54,7 @@ import chainlearn as CL
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.10.8"
+VERSION = "1.10.9"
 # 1.10.5 (16.12., MrPantone: after quitting, the game's crash reporter keeps the
 # old PlanetZoo2.exe alive for minutes): a second game process = the new
 # game; the helper leaves the old one at once
@@ -907,6 +907,32 @@ class Helper:
             self.chain_said.discard(kind)
         self.save_hints()
 
+    # 1.10.9 (MrPantone 16.12.: "kommt da noch was?"): the table search ran
+    # only inside the chain learning, which waits behind the offer learning
+    # and said nothing when it found no table; now a search of its own, one
+    # at a time, at most every 60 s, with its result in the log
+    def _find_table(self, read, handle) -> None:
+        t = getattr(self, "find_thread", None)
+        if t is not None and t.is_alive() or time.time() - getattr(self, "find_at", 0) < 60:
+            return
+        self.find_at, base = time.time(), self.exe_base
+
+        def run():
+            t0 = time.time()
+            try:
+                found = T.locate_table(read, T.writable_regions(handle))
+            except Exception as exc:
+                say(f"Tiertabelle: Suche abgebrochen: {exc.__class__.__name__}: {exc}")
+                return
+            if found and len(found[1]) >= 10 and base == self.exe_base:
+                self.table = found[0]
+                say(f"Tiertabelle gefunden bei {found[0]:#x}: {len(found[1])} Tiere, {time.time() - t0:.0f} s")
+            elif not getattr(self, "said_no_table", False):
+                self.said_no_table = True
+                say(f"Tiertabelle nicht gefunden ({len(found[1]) if found else 0} Tiere, {time.time() - t0:.0f} s): Park offen?")
+        self.find_thread = threading.Thread(target=run, daemon=True)
+        self.find_thread.start()
+
     def _learn_table(self, read, handle, table, base) -> None:
         try:
             t0 = time.time()
@@ -1032,6 +1058,7 @@ class Helper:
             animals = T.read_table(read, self.table) if self.table else []
             if len(animals) < 10:
                 animals = []
+                self._find_table(read, handle)
             elif not getattr(self, "said_direct", 0) == self.table:
                 self.said_direct = self.table
                 say(f"animal table at {self.table:#x}: {len(animals)} animals (direkt, ohne Zeigerkette)")
