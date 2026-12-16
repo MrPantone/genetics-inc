@@ -610,9 +610,27 @@ function paintColumn(row, geo, sp, cols, young) {
     while (e && e !== ref) { y += e.offsetTop; e = e.offsetParent; }
     const mid = e === ref ? y + li.offsetHeight / 2 : lr.top + lr.height / 2 - rr.top - (ref.clientTop || 0);
     const top = `${f2(mid - d / 2)}px`;
-    if (box.style.left != left) box.style.left = left;
+    if (box.style.margin != '0px') box.style.margin = '0px';
+    const lx = hc && box._blDx ? `${f2(parseFloat(left) - box._blDx)}px` : left;
+    if (box.style.left != lx) box.style.left = lx;
     if (box.style.top != top) box.style.top = top;
+    // 16.12. 12:30 (MrPantone: the chips sat right in the band, all of them
+    // centred please): measured on screen after placing; what is left
+    // between the figure's middle and the header's middle is taken off
+    if (hc) {
+        const h = document.querySelector('.' + SORT_CLASS + '.head'), br = box.getBoundingClientRect(), hr = h && h.getBoundingClientRect();
+        if (hr && br.width > 0 && ref.offsetWidth) {
+            const k = ref.offsetWidth / (ref.getBoundingClientRect().width || ref.offsetWidth);
+            const dx = ((br.left + br.width / 2) - (hr.left + hr.width / 2)) * k;
+            if (Math.abs(dx) > 1 && Math.abs(dx) < 200) {
+                box._blDx = (box._blDx || 0) + dx;
+                box.style.left = `${f2(parseFloat(left) - box._blDx)}px`;
+                if (chipXN < 3) { chipXN++; badgeNote(`Chip x: centre ${Math.round(br.left + br.width / 2)} vs header ${Math.round(hr.left + hr.width / 2)}, moved by ${Math.round(-box._blDx)} px`); }
+            }
+        }
+    }
 }
+let chipXN = 0;
 // ---- 15.12. the animal's own chips (colourStyle 'chips'): ~1.05rem, dark
 // 1 px outline for every colour; shows = filled, carries = donut with a
 // light core
