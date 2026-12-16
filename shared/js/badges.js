@@ -611,26 +611,28 @@ function paintColumn(row, geo, sp, cols, young) {
     const mid = e === ref ? y + li.offsetHeight / 2 : lr.top + lr.height / 2 - rr.top - (ref.clientTop || 0);
     const top = `${f2(mid - d / 2)}px`;
     if (box.style.margin != '0px') box.style.margin = '0px';
-    const lx = hc && box._blDx ? `${f2(parseFloat(left) - box._blDx)}px` : left;
+    const lx = hc && chipDx ? `${f2(parseFloat(left) - chipDx)}px` : left;
     if (box.style.left != lx) box.style.left = lx;
     if (box.style.top != top) box.style.top = top;
-    // 16.12. 12:30 (MrPantone: the chips sat right in the band, all of them
-    // centred please): measured on screen after placing; what is left
-    // between the figure's middle and the header's middle is taken off
-    if (hc) {
-        const h = document.querySelector('.' + SORT_CLASS + '.head'), br = box.getBoundingClientRect(), hr = h && h.getBoundingClientRect();
-        if (hr && br.width > 0 && ref.offsetWidth) {
-            const k = ref.offsetWidth / (ref.getBoundingClientRect().width || ref.offsetWidth);
+    // 16.12. 13:00 (MrPantone's video: chips jumping wildly): measuring right
+    // after placing read the old place (the engine lays out later) and the
+    // correction swung back and forth; now one measurement, half a second
+    // after the first placement, gives one shift for all rows, kept
+    if (hc && !chipDxAt) {
+        chipDxAt = 1;
+        setTimeout(() => {
+            const h = document.querySelector('.' + SORT_CLASS + '.head');
+            if (!box.parentNode || !h) { chipDxAt = 0; return; }
+            const br = box.getBoundingClientRect(), hr = h.getBoundingClientRect(), r0 = box.offsetParent;
+            if (!(br.width > 0) || !r0 || !r0.offsetWidth || r0.querySelector('.hover, .hovered, .focused') || /\b(hover|focused|down)\b/.test(String(r0.className))) { chipDxAt = 0; return; }
+            const k = r0.offsetWidth / (r0.getBoundingClientRect().width || r0.offsetWidth);
             const dx = ((br.left + br.width / 2) - (hr.left + hr.width / 2)) * k;
-            if (Math.abs(dx) > 1 && Math.abs(dx) < 200) {
-                box._blDx = (box._blDx || 0) + dx;
-                box.style.left = `${f2(parseFloat(left) - box._blDx)}px`;
-                if (chipXN < 3) { chipXN++; badgeNote(`Chip x: centre ${Math.round(br.left + br.width / 2)} vs header ${Math.round(hr.left + hr.width / 2)}, moved by ${Math.round(-box._blDx)} px`); }
-            }
-        }
+            if (Math.abs(dx) > 1 && Math.abs(dx) < 60) chipDx += dx;
+            badgeNote(`Chip x: centre ${Math.round(br.left + br.width / 2)} vs header ${Math.round(hr.left + hr.width / 2)}, all chips moved by ${Math.round(-chipDx)} px`);
+        }, 500);
     }
 }
-let chipXN = 0;
+let chipDx = 0, chipDxAt = 0;
 // ---- 15.12. the animal's own chips (colourStyle 'chips'): ~1.05rem, dark
 // 1 px outline for every colour; shows = filled, carries = donut with a
 // light core
@@ -1694,9 +1696,24 @@ const lookTouched = new Set();
 let sortedBg = '';
 // our header's place in an element's own px (left from its content box, as
 // the UI engine places absolute children): null without a header
+// 16.12. 13:00 (MrPantone's video: chips of hovered rows jumped right): a
+// hovered row is drawn moved or scaled, so its screen place says nothing;
+// the place is taken once from a row nobody hovers and used for every row
+// (all rows share one layout), until the header or the list width changes
+let hcCache = null;
 function headCol(el) {
     const h = document.querySelector('.' + SORT_CLASS + '.head');
     if (!h || !el) return null;
+    const hr = h.getBoundingClientRect();
+    const sig = `${Math.round(hr.left)}|${Math.round(hr.width)}|${el.offsetWidth}`;
+    if (hcCache && hcCache.sig == sig) return hcCache.v;
+    const calm = [...document.querySelectorAll(ROW_SELECTOR)].map(r => r.querySelector('.MarketAnimalListItem_listRoot') || r)
+        .find(li => li.offsetWidth == el.offsetWidth && !li.closest('.hover') && !li.querySelector('.hover, .hovered, .focused') && !String(li.className).match(/\b(hover|focused|down)\b/));
+    const v = headColOf(h, calm || el);
+    if (v && calm) hcCache = { sig, v };
+    return v;
+}
+function headColOf(h, el) {
     const hr = h.getBoundingClientRect(), er = el.getBoundingClientRect();
     if (!hr.width || !er.width || !el.offsetWidth) return null;
     const k = el.offsetWidth / er.width;
