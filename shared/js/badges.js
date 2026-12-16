@@ -1134,7 +1134,7 @@ function ensureStyle() {
     document.addEventListener('mouseover', onMove, true);
     document.addEventListener('mousemove', onMove, true);
     // a click selects or deselects rows: mark the badges a moment later
-    document.addEventListener('click', () => { setTimeout(markSelected, 60); setTimeout(markSelected, 300); }, true);
+    document.addEventListener('click', e => { setTimeout(markSelected, 60); setTimeout(markSelected, 300); if (sortOn && rowOf(e.target)) setTimeout(sortClickLog, 400); }, true);
     // 16.12. 02:34 (MrPantone: the popover jumps visibly when it shows): moved
     // in every frame, so it is in place in its first frame
     const raf = window.requestAnimationFrame;
@@ -1531,6 +1531,15 @@ function listOrder(inst, f) {
     return r;
 }
 let rebuiltNoted = false;
+// 16.12. 09:47 (MrPantone: the sort must survive a click on a row): is our
+// order still the one on screen after the game handled the click?
+function sortClickLog() {
+    if (!sortOn) { badgeNote('Colour sort: lost after click (sort was turned off)'); return; }
+    const rows = [...document.querySelectorAll(ROW_SELECTOR)].filter(r => r._bl && r.getBoundingClientRect().height > 0);
+    const rk = rows.map(r => { const v = sortRank.get(String(r._bl.key)); return v == undefined ? 250 : v; });
+    const ok = rk.every((v, i) => !i || v >= rk[i - 1]);
+    badgeNote(ok ? `Colour sort: held after click (${rows.length} rows, first=${rows[0] ? rows[0]._bl.name : '?'})` : `Colour sort: lost after click (rows out of our order: ${rows.slice(0, 4).map(r => r._bl.name).join(', ')})`);
+}
 function sortOff(why) {
     const inst = sortInst;
     sortInst = null;
