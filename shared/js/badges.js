@@ -938,20 +938,20 @@ function hoverCard(hv, c) {
     hv.textContent = '';
     const el = (css, t) => { const d = document.createElement('div'); d.style.cssText = css; if (t != null) d.textContent = t; return d; };
     const title = [c.animalName, c.partner ? c.partnerName : ''].filter(Boolean).join(' × ');
-    if (title) hv.appendChild(el('font-size:12px;font-weight:bold;color:#B04A63;white-space:nowrap;margin-bottom:3px;', title));
+    if (title) hv.appendChild(el('font-size:13px;font-weight:bold;color:#B04A63;white-space:nowrap;margin-bottom:3px;', title));
     const line = label => {
-        const l = el('display:flex;flex-direction:row;align-items:center;min-height:20px;margin-top:1px;');
-        l.appendChild(el('width:52px;flex-shrink:0;font-size:11px;font-weight:bold;color:#8A7C6C;white-space:nowrap;', label));
+        const l = el('display:flex;flex-direction:row;align-items:center;min-height:27px;margin-top:2px;');
+        l.appendChild(el('width:58px;flex-shrink:0;font-size:12px;font-weight:bold;color:#8A7C6C;white-space:nowrap;', label));
         hv.appendChild(l);
         return l;
     };
-    const word = s2 => el('font-size:12px;font-weight:bold;color:#5A5048;white-space:nowrap;margin:0 10px 0 4px;', s2);
+    const word = s2 => el('font-size:13px;font-weight:bold;color:#5A5048;white-space:nowrap;margin:0 12px 0 5px;', s2);
     const side = (l, x) => {
-        if (!x || x.unknown && !x.vis) { l.appendChild(pillChip(16, '?', '#D9D2C7', '#A59C90', '#5A5048')); l.appendChild(word('?')); return; }
+        if (!x || x.unknown && !x.vis) { l.appendChild(pillChip(21, '?', '#D9D2C7', '#A59C90', '#5A5048')); l.appendChild(word('?')); return; }
         const cl = colourList(sp, x);
         if (!cl.length) { l.appendChild(word(tx('ohne Farbe'))); return; }
         for (const [col, shown, n, hid] of cl) {
-            l.appendChild(ownChip(18, col, shown, n, !!hid));
+            l.appendChild(ownChip(24, col, shown, n, !!hid));
             const w = colourWord(sp, n, n == x.shows.slice().sort((p, q) => p - q)[0] || !n ? x.vis : '');
             l.appendChild(word(!shown ? `${tx('trägt')} ${w}` : (hid ? `${w} ${tx('verdeckt')}` : w)));
         }
@@ -960,12 +960,12 @@ function hoverCard(hv, c) {
     if (!c.partner) return;
     side(line(tx('Partner')), c.partner);
     const yl = line(tx('Junge'));
-    if (!c.young) { yl.appendChild(pillChip(16, '?', '#D9D2C7', '#A59C90', '#5A5048')); return; }
+    if (!c.young) { yl.appendChild(pillChip(21, '?', '#D9D2C7', '#A59C90', '#5A5048')); return; }
     const ys = c.young.slice().sort((p, q) => p.col - q.col), ks = (c.youngCarry || []).slice().sort((p, q) => p.col - q.col);
     const none = Math.max(0, 100 - ys.concat(ks).reduce((t, y) => t + y.pct, 0));
-    for (const y of ys) { yl.appendChild(ownChip(18, chipColour(sp, y.col, '')[0], true, y.col)); yl.appendChild(word(`${y.pct} % ${colourWord(sp, y.col)}`)); }
-    for (const y of ks) { yl.appendChild(ownChip(18, chipColour(sp, y.col, '')[0], false, y.col)); yl.appendChild(word(`${y.pct} % ${tx('trägt')} ${colourWord(sp, y.col)}`)); }
-    if (none > 0) { yl.appendChild(pillChip(16, '–', '#FBF3E4', '#C9B79C', '#8A7C6C')); yl.appendChild(word(ys.length || ks.length ? `${none} %` : tx('ohne Farbe'))); }
+    for (const y of ys) { yl.appendChild(ownChip(24, chipColour(sp, y.col, '')[0], true, y.col)); yl.appendChild(word(`${y.pct} % ${colourWord(sp, y.col)}`)); }
+    for (const y of ks) { yl.appendChild(ownChip(24, chipColour(sp, y.col, '')[0], false, y.col)); yl.appendChild(word(`${y.pct} % ${tx('trägt')} ${colourWord(sp, y.col)}`)); }
+    if (none > 0) { yl.appendChild(pillChip(21, '–', '#FBF3E4', '#C9B79C', '#8A7C6C')); yl.appendChild(word(ys.length || ks.length ? `${none} %` : tx('ohne Farbe'))); }
 }
 // 06.12. (MrPantone: on a new page the colour badge first lay over the
 // breeding badge): right after a text change the breeding badge has no width
