@@ -1602,7 +1602,19 @@ function sortClick(e) {
     e.preventDefault();
     try { sortStep(); } catch (x) { badgeNote(`Colour sort: error ${String((x && x.message) || x)}`); try { sortOff(''); } catch (y) { /* nothing more */ } }
 }
+// 16.12. 09:50 (MrPantone's market: after our sort a click on Mablevi's row
+// selected Erikas, the animal of that row in the game's own order; the same
+// in the storage, Iyapo -> Uwimana): the game selects by its own order, a
+// reordered list would buy or send the wrong animal. Off until there is a
+// way that keeps the game's selection right; the filter (dimming) stays.
+const SORT_SAFE = false;
+let sortBlockNoted = false;
 function sortStep() {
+    if (!SORT_SAFE) {
+        if (sortOn) sortOff('off for safety');
+        if (!sortBlockNoted) { sortBlockNoted = true; badgeNote('Colour sort: off for safety (the game selects by its own row order)'); }
+        return;
+    }
     if (sortOn && sortDir < 0) { sortOff('click'); return; }
     if (sortOn) sortDir = -1;
     const why = sortSet();
