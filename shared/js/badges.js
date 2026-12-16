@@ -1434,6 +1434,18 @@ export function decorate(listings, pick = badgeFor) {
         badge.style.background = b.tone;
         try { refreshRow(row); } catch (e) { badgeError(e, l); }
     });
+    // 16.12. 10:03 (MrPantone: not every animal had its chip): every row whose
+    // animal has chips must have the chip box; else drawn again, and logged
+    try {
+        const geo = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? colGeometry() : null;
+        if (geo) for (const row of document.querySelectorAll(ROW_SELECTOR)) {
+            const bd = row.querySelector('.' + BADGE_CLASS), c = bd && bd._colour;
+            if (!c || !colourList(c.species, c.me).length || ourChild(row, COL_CLASS)) continue;
+            const nm = row._bl ? row._bl.name : '?', last = chipMissAt.get(nm) || 0;
+            if (Date.now() - last > 60000) { chipMissAt.set(nm, Date.now()); badgeNote(`Colour chips: missing ${nm} (${rowSpan(row, geo) ? 'not drawn yet' : 'no place in the row yet'})`); }
+            refreshRow(row);
+        }
+    } catch (e) { badgeError(e, null); }
     try { markSelected(); } catch (e) { badgeError(e, null); }
     try { colourSort(); } catch (e) { badgeError(e, null); }
     try { colourFilter(); } catch (e) { badgeError(e, null); }
@@ -1535,11 +1547,26 @@ function listOrder(inst, f) {
         finally { inst._items = it; }
         inst.forceUpdate();
         if (!rebuiltNoted) { rebuiltNoted = true; badgeNote(`Colour sort: rows rebuilt in the new order (${it.length} rows)`); }
+        // 16.12. 10:03 (MrPantone: the new order showed only after a hover): the
+        // UI engine repaints the list only on its next event; a small style
+        // change on the list makes it paint now, and the first row is checked
+        const t0 = Date.now(), base = inst.base;
+        if (base && base.style) {
+            base.style.opacity = '0.995';
+            const raf = window.requestAnimationFrame || (f => setTimeout(f, 16));
+            raf(() => { base.style.opacity = ''; raf(() => { base.style.opacity = '0.999'; raf(() => { base.style.opacity = ''; }); }); });
+        }
+        if (f === sortCmp) setTimeout(() => {
+            const r0 = document.querySelector(ROW_SELECTOR), want = it[0] && sortRank.size ? [...sortRank.entries()].sort((a, b) => a[1] - b[1])[0] : null;
+            const l0 = r0 && r0._bl;
+            badgeNote(l0 && want && sortRank.get(String(l0.key)) == want[1] ? `Colour sort: rendered after click in ${Date.now() - t0} ms (rows=${it.length}, first=${l0.name})` : `Colour sort: render pending (first row ${l0 ? l0.name : '?'})`);
+        }, 350);
     }
     inst._blSeq = seq;
     return r;
 }
 let rebuiltNoted = false;
+const chipMissAt = new Map();
 // 16.12. 09:47 (MrPantone: the sort must survive a click on a row): is our
 // order still the one on screen after the game handled the click?
 function sortClickLog(clicked) {
