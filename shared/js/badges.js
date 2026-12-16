@@ -813,8 +813,14 @@ function longText(c) {
 
 const ourChild = (row, cls) => row.querySelector('.' + cls);
 const chipSeen = new Set();
+// 16.12. 09:45 (MrPantone: Ralf's card stayed over Enam after a click): the
+// card of a row that no longer has one goes
+function cardOff(row) {
+    const hv = document.querySelector('.' + HOVER_CLASS + '.card');
+    if (hv && (!row || hv._row === row)) cardOut(hv);
+}
 function dropColour(row) {
-    for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, COL_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
+    for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, COL_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); } cardOff(row);
 }
 // ring, young badge and hover badge of a row
 function paintColour(row, badge, on) {
@@ -1496,14 +1502,40 @@ function sortHook(inst) {
             const hit = src.filter(x => sortRank.has(String(x[x.length - 1]))).length;
             badgeNote(`Colour sort: list rebuilt by the game (own order ${f ? 'asked' : 'not asked'}, ${src.length} rows, ${hit} ranked${hit < src.length && src[0] ? `, key e.g. ${String(src[0][src[0].length - 1])}` : ''})`);
         }
-        return inst._blOrig(ours ? sortCmp : f);
+        return listOrder(inst, ours ? sortCmp : f);
     };
 }
+// 16.12. 09:45 (MrPantone's market and storage: the rows took our order only
+// on the next hover, and a click then selected the animal that stood there
+// BEFORE the sort, Enam instead of Ralf): the game's rows keep the animal
+// they were made for (their own bindings) when the list is only reordered.
+// A new order therefore rebuilds the rows: the list is emptied and drawn
+// again at once, so every row is made for its animal, now and not later.
+function listOrder(inst, f) {
+    const r = inst._blOrig(f);
+    const seq = (inst._items || []).map(it => String(it.context && it.context[it.context.length - 1])).join('|');
+    // only around our sort (on, or just turned off): the game's own updates stay its own
+    const mine = f === sortCmp || inst._blSorted;
+    inst._blSorted = f === sortCmp;
+    if (mine && inst._blSeq !== undefined && seq != inst._blSeq && typeof inst.forceUpdate == 'function') {
+        const it = inst._items;
+        try {
+            inst._items = [];
+            inst.forceUpdate();
+        }
+        finally { inst._items = it; }
+        inst.forceUpdate();
+        if (!rebuiltNoted) { rebuiltNoted = true; badgeNote(`Colour sort: rows rebuilt in the new order (${it.length} rows)`); }
+    }
+    inst._blSeq = seq;
+    return r;
+}
+let rebuiltNoted = false;
 function sortOff(why) {
     const inst = sortInst;
     sortInst = null;
     sortRank = new Map();
-    if (inst && inst._blOrig) try { inst._blOrig(undefined); } catch (e) { /* the list is gone */ }
+    if (inst && inst._blOrig) try { listOrder(inst, undefined); } catch (e) { /* the list is gone */ }
     if (sortOn && why) badgeNote(`Colour sort: off (${why})`);
     sortOn = false;
     sortDir = 1;
@@ -1549,7 +1581,8 @@ function sortSet() {
     sortN = ls.length;
     sortInst = inst;
     sortOn = true;
-    inst._blOrig(sortCmp);
+    if (inst._blSeq === undefined) inst._blSeq = (inst._items || []).map(it => String(it.context && it.context[it.context.length - 1])).join('|');
+    listOrder(inst, sortCmp);
     badgeNote(`Colour sort: ${src}, ${ls.length} animals (${known} with known colour genes), ${sortDir > 0 ? 'up' : 'down'} (${Date.now() % 100000})`);
     return '';
 }
