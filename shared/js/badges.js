@@ -581,6 +581,22 @@ function paintColumn(row, geo, sp, cols, young) {
     }
     const d = fig.h;
     if (box.style.position != 'absolute') box.style.position = 'absolute';
+    // 16.12. 01:56 (MrPantone: anchor, don't measure): with the column on, the
+    // chips sit inside the row's maturity cell, in its right margin (our
+    // column): left 100 %, centred in the column's width, vertically centred
+    const cell0 = row.querySelector('.MarketAnimalListItem_container.ratings');
+    const mat0 = cell0 && prevGame(cell0);
+    if (gapOn && mat0 && mat0._blGap) {
+        if (getComputedStyle(mat0).position == 'static') mat0.style.position = 'relative';
+        if (box.parentNode !== mat0) mat0.appendChild(box);
+        const ml = `calc(100% + ${f2(Math.max(0, (INT_W * remPx() - fig.w) / 2))}px)`;
+        if (box.style.left != ml) box.style.left = ml;
+        if (box.style.top != '50%') box.style.top = '50%';
+        const mt = `${f2(-d / 2)}px`;
+        if (box.style.marginTop != mt) box.style.marginTop = mt;
+        return;
+    }
+    if (box.style.marginTop) box.style.marginTop = '';
     if (box.parentNode !== row) row.appendChild(box);
     const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
     const li = row.querySelector('.MarketAnimalListItem_listRoot') || row, lr = li.getBoundingClientRect();
@@ -985,7 +1001,7 @@ function hoverCard(hv, c, head, badge) {
     }
     else hv.style.border = '2px solid #C9B79C';
     const line = label => {
-        const l = el('display:flex;flex-direction:row;align-items:center;min-height:27px;margin-top:2px;');
+        const l = el('display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;min-height:27px;margin-top:2px;');
         l.appendChild(el('width:58px;flex-shrink:0;font-size:12px;font-weight:bold;color:#8A7C6C;white-space:nowrap;', label));
         hv.appendChild(l);
         return l;
@@ -1024,16 +1040,24 @@ function placeHover(hv, badge, row, n) {
     if (br.width > 0 && h > 0 && hv._row === row) {
         const hd = hv.querySelector('.head');
         const ox = hd ? hd.offsetLeft : 10, oy = hd ? hd.offsetTop : 6;
-        // 16.12. 01:53 (MrPantone: the card hid species and name): it opens
-        // right of the name lines, the badge's strip moving over with it
-        const left = Math.max(4, Math.max(br.left, nameRight(row) + 10) - ox);
-        const cb = clipBottom(row);
-        const down = br.top - oy + h <= cb || br.bottom + oy - h < Math.max(clipTop(row), 0);
-        const top = down ? br.top - oy : br.bottom + oy - h;
+        // 16.12. 01:56 (MrPantone): the hovered row stays free but for its
+        // badge: the card grows up from the badge (bottom on the badge's
+        // bottom, left on its left), over the row above; without room there
+        // down from the row's bottom edge. Its right edge stays left of the
+        // row's middle (the end of our colour column), where the game's
+        // popover appears
+        const rr = row.getBoundingClientRect();
+        const cell = row.querySelector('.MarketAnimalListItem_container.ratings'), mat = cell && prevGame(cell);
+        const capR = mat ? mat.getBoundingClientRect().right + (mat._blGap ? INT_W * remPx() : 0) : rr.left + rr.width / 2;
+        const left = Math.max(4, br.left - ox);
+        const mw = `${f2(Math.max(160, capR - left))}px`;
+        if (hv.style.maxWidth != mw) hv.style.maxWidth = mw;
+        const up = br.bottom - h >= Math.max(clipTop(row), 0);
+        const top = up ? br.bottom + oy - h : rr.bottom + 2;
         const host = hv.parentNode, hr = host && host !== document.body ? host.getBoundingClientRect() : { left: 0, top: 0 };
         hv.style.left = `${f2(left - hr.left)}px`;
         hv.style.top = `${f2(top - hr.top)}px`;
-        hv.style.transformOrigin = `${f2(br.left - left)}px ${down ? f2(br.top - top) + 'px' : f2(br.bottom - top) + 'px'}`;
+        hv.style.transformOrigin = `${f2(br.left - left)}px ${up ? '100%' : '0%'}`;
         if (hv._pop) {
             hv._pop = false;
             const sx = Math.min(1, (br.width + 2 * ox) / Math.max(w, 1)), sy = Math.min(1, (br.height + 2 * oy) / Math.max(h, 1));
@@ -1076,7 +1100,7 @@ function ensureStyle() {
 // sits in the middle of the row): in the market it is moved sideways (style
 // 'left', the root is position:relative) so its arrow points at the row's
 // price button; its content stays the game's
-let tipMoved = false;
+let tipMoved = false, tipDropped = false;
 // the game draws the popover and its arrow each in a Constraint box whose
 // left/top it sets on every update (16.12. 01:47: our 'left' was written
 // over): we shift both boxes with a transform, which it leaves alone
@@ -1088,7 +1112,7 @@ function moveGameTip() {
     // 'transform': the shift goes into margin-left, which nobody else sets
     const box = el => el;
     const tx = el => parseFloat(el.style.marginLeft) || 0;
-    if (!hoverRow || !onMarketScreen() || !tips.length) return;
+    if (tipDropped || !hoverRow || !onMarketScreen() || !tips.length) return;
     const price = hoverRow.querySelector('.MarketAnimalListItem_price');
     if (!price) return;
     const pr = price.getBoundingClientRect(), rr = hoverRow.getBoundingClientRect();
@@ -1108,7 +1132,18 @@ function moveGameTip() {
         if (a && Math.abs(want - tx(a)) >= 1) box(a).style.marginLeft = `${f2(want)}px`;
         if (!tipMoved) {
             tipMoved = true;
-            setTimeout(() => { const q = t.getBoundingClientRect(); badgeNote(`Tooltip verschoben (${String(t.className).trim().slice(0, 60)}; parent ${String(t.parentElement && t.parentElement.className).slice(0, 40)}; by ${Math.round(want)} px; now ${Math.round(q.left)}-${Math.round(q.right)}, price ${Math.round(pr.left)}-${Math.round(pr.right)})`); }, 200);
+            setTimeout(() => {
+                const q = t.getBoundingClientRect();
+                // 16.12. 01:56: the game puts it back: the move is dropped (the
+                // card no longer meets it anyway)
+                if (Math.abs((q.left + q.right) / 2 - (pr.left + pr.right) / 2) > Math.abs(want) / 2 + 20) {
+                    tipDropped = true;
+                    box(t).style.marginLeft = '';
+                    if (a) box(a).style.marginLeft = '';
+                    badgeNote(`Tooltip: the game puts it back (now ${Math.round(q.left)}-${Math.round(q.right)}, price ${Math.round(pr.left)}-${Math.round(pr.right)}): move dropped`);
+                    return;
+                }
+                badgeNote(`Tooltip verschoben (${String(t.className).trim().slice(0, 60)}; parent ${String(t.parentElement && t.parentElement.className).slice(0, 40)}; by ${Math.round(want)} px; now ${Math.round(q.left)}-${Math.round(q.right)}, price ${Math.round(pr.left)}-${Math.round(pr.right)})`); }, 200);
         }
     }
 }
@@ -1497,32 +1532,20 @@ function headCls(el, c, on) {
 function colHover(on) {
     for (const o of document.querySelectorAll('.' + FILT_CLASS + '.colhov')) o.remove();
     if (!on) return;
+    // 16.12. 01:56: inside each row's maturity cell, in its right margin
     for (const p of intPairs()) {
-        if (p.head || !p.a) continue;
-        const g = gapGeo(p);
-        const row = p.r.closest ? p.r.closest(ROW_SELECTOR) : null;
-        const li = row && (row.querySelector('.MarketAnimalListItem_listRoot') || row);
-        if (!g || !li) continue;
-        if (window.getComputedStyle(li).position == 'static') li.style.position = 'relative';
+        if (p.head || !p.a || !p.a._blGap) continue;
+        if (getComputedStyle(p.a).position == 'static') p.a.style.position = 'relative';
         const b = document.createElement('div');
         b.className = FILT_CLASS + ' colhov';
-        const lr = li.getBoundingClientRect();
-        b.style.cssText = `position:absolute;top:0px;height:100%;z-index:1;pointer-events:none;left:${f2(g.x - lr.left - (li.clientLeft || 0))}px;width:${f2(g.w)}px;`;
-        b.style.backgroundColor = 'rgba(224,90,130,0.2)';
-        li.appendChild(b);
-        // 16.12. 01:52 (MrPantone's screenshot: the band sat ~20 px right of
-        // the column): where it really landed is measured and taken back
-        const q = b.getBoundingClientRect(), d = g.x - q.left;
-        if (Math.abs(d) > 0.5) b.style.left = `${f2(parseFloat(b.style.left) + d)}px`;
-        if (!colHovNoted) { colHovNoted = true; badgeNote(`Colour column hover: band at ${Math.round(q.left)}, column at ${Math.round(g.x)}, corrected by ${Math.round(d)} px`); }
+        b.style.cssText = `position:absolute;top:0px;height:100%;left:100%;width:${f2(INT_W * remPx())}px;z-index:1;pointer-events:none;background-color:rgba(224,90,130,0.2);`;
+        p.a.appendChild(b);
     }
 }
-let colHovNoted = false;
-let headMemo = '';
 function colHeader(lh) {
     const hp = headPair(lh);
     if (!hp) return null;
-    let h = [...lh.querySelectorAll('.' + SORT_CLASS + '.head')].find(e => e.parentNode === lh);
+    let h = lh.querySelector('.' + SORT_CLASS + '.head');
     if (!h) {
         h = hp.a.cloneNode(true);
         for (const e of [h, ...h.querySelectorAll('*')]) {
@@ -1538,7 +1561,9 @@ function colHeader(lh) {
         if (tab) {
             tab.addEventListener('mouseenter', () => { headCls(tab, 'hovered', true); colHover(true); });
             tab.addEventListener('mouseleave', () => { headCls(tab, 'hovered', false); colHover(false); });
-            tab.addEventListener('click', sortClick);
+            // inside the game's maturity cell: our clicks stay ours
+            tab.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); sortClick(e); });
+            for (const ev of ['mousedown', 'mouseup']) h.addEventListener(ev, e => e.stopPropagation());
         }
         const fb = [...h.children].find(e => e !== tab && !(tab && tab.contains(e)));
         if (fb) {
@@ -1547,32 +1572,18 @@ function colHeader(lh) {
             fb.addEventListener('mouseleave', () => headCls(fb, 'hover', false));
             fb.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); filt.open = !filt.open; filt.page = rowsKey([...document.querySelectorAll(ROW_SELECTOR)]); filtPop(fb); });
         }
-        lh.appendChild(h);
-        badgeNote('Colour header: made from the maturity header');
+        badgeNote('Colour header: made from the maturity header, inside its cell');
     }
-    const ref = h.offsetParent || lh, rr = ref.getBoundingClientRect(), mr = hp.a.getBoundingClientRect();
-    // 16.12. 01:12 (MrPantone: header and column not on top of each other): the
-    // header cell takes the colour gap of the rows (row maturity right edge to
-    // row rating left edge), not the header's own maturity edge
-    const row0 = intPairs().find(p => !p.head && p.a);
-    const g = row0 ? gapGeo(row0) : null;
-    const x = g ? g.x : mr.right, w = g ? g.w : INT_W * remPx();
+    // 16.12. 01:56 (MrPantone: anchor, don't measure): the header sits inside
+    // the header's maturity cell, in its right margin, as the chips do in the
+    // rows' cells: aligned by construction
+    if (getComputedStyle(hp.a).position == 'static') hp.a.style.position = 'relative';
+    if (h.parentNode !== hp.a) hp.a.appendChild(h);
     const set = (k, v) => { if (h.style[k] != v) h.style[k] = v; };
-    set('left', `${f2(x - rr.left - (ref.clientLeft || 0) + (h._dx || 0))}px`);
-    set('top', `${f2(mr.top - rr.top - (ref.clientTop || 0))}px`);
-    set('width', `${f2(w)}px`);
-    const memo = `${Math.round(x)}/${Math.round(w)}`;
-    if (g && memo != headMemo && !labelWait) {
-        headMemo = memo;
-        // 16.12. 01:34 (log: the header sat 8 px right of the row's gap): the
-        // measured offset is taken back once
-        setTimeout(() => {
-            const hr = h.getBoundingClientRect(), d = g.x - hr.left;
-            if (Math.abs(d) > 0.5 && Math.abs(d) < 40 && !h._dxDone) { h._dxDone = true; h._dx = (h._dx || 0) + d; h.style.left = `${f2(parseFloat(h.style.left) + d)}px`; headMemo = ''; }
-            badgeNote(`Colour header: header x/w ${Math.round(hr.left)}/${Math.round(hr.width)} vs row x/w ${Math.round(g.x)}/${Math.round(g.w)}${h._dx ? `, corrected by ${Math.round(h._dx)} px` : ''}`);
-        }, 0);
-    }
-    set('height', `${f2(mr.height)}px`);
+    set('left', '100%');
+    set('top', '0px');
+    set('width', `${f2(INT_W * remPx())}px`);
+    set('height', '100%');
     set('opacity', labelWait ? '0' : '1');
     return h;
 }
