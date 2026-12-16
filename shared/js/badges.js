@@ -1607,7 +1607,12 @@ function sortClick(e) {
 // in the storage, Iyapo -> Uwimana): the game selects by its own order, a
 // reordered list would buy or send the wrong animal. Off until there is a
 // way that keeps the game's selection right; the filter (dimming) stays.
-const SORT_SAFE = false;
+// 09:55: the log showed why: the header bar's listener (meant for the game's
+// column headers) also heard the click on a row, turned our sort off and
+// rebuilt the list in the game's order before the click reached the row;
+// the click then landed on the animal now standing there. Row clicks no
+// longer end the sort.
+const SORT_SAFE = true;
 let sortBlockNoted = false;
 function sortStep() {
     if (!SORT_SAFE) {
@@ -1753,7 +1758,7 @@ function colourSort() {
             const bar = lh.parentElement;
             if (bar && !bar._blSort) {
                 bar._blSort = true;
-                bar.addEventListener('click', e => { if (sortOn && !isOurNode(e.target)) sortOff('game column sort'); }, true);
+                bar.addEventListener('click', e => { if (sortOn && !isOurNode(e.target) && !rowOf(e.target)) sortOff('game column sort'); }, true);
             }
         }
         sortKeep();
@@ -1774,7 +1779,7 @@ function colourSort() {
         const bar = head.parentElement;
         if (bar && !bar._blSort) {
             bar._blSort = true;
-            bar.addEventListener('click', e => { if (sortOn && !isOurNode(e.target)) sortOff('game column sort'); }, true);
+            bar.addEventListener('click', e => { if (sortOn && !isOurNode(e.target) && !rowOf(e.target)) sortOff('game column sort'); }, true);
         }
     }
     // 15.12. 18:14 (MrPantone: "Colour" twice): only the label in this header
