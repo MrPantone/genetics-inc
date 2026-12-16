@@ -467,9 +467,14 @@ function colIntegrate() {
 // so header and row columns can be compared one by one
 let alignMemo = '';
 function alignLog(hp, row0) {
-    const cells = box => [...box.children].filter(e => !isOurNode(e)).map(e => {
+    // every child (ours marked *) and, one level down, the first visible
+    // content (icon or text) of each, so a shift inside a cell shows too
+    const cells = box => [...box.children].map(e => {
         const r = e.getBoundingClientRect(), c = String(e.className || '').split(' ').filter(x => !/^(hovered|hover|toggled|focused)$/.test(x)).slice(0, 2).join('.');
-        return `${c || e.tagName}@${Math.round(r.left)}+${Math.round(r.width)}`;
+        let inner = '';
+        const k = [...e.querySelectorAll('*')].find(x => { const q = x.getBoundingClientRect(); return q.width > 2 && q.width < r.width - 4 && !x.children.length; });
+        if (k) { const q = k.getBoundingClientRect(); inner = ` [${Math.round(q.left)}+${Math.round(q.width)}]`; }
+        return `${isOurNode(e) ? '*' : ''}${c || e.tagName}@${Math.round(r.left)}+${Math.round(r.width)}${inner}`;
     });
     const hb = hp.a.parentNode, rb = row0.a.parentNode;
     if (!hb || !rb) return;
@@ -752,7 +757,9 @@ function youngPill(c) {
 function paintBadge(badge, on) {
     const t = on && badge.dataset.long ? badge.dataset.long : (badge.dataset.short || '');
     const c = badge._colour, split = Number(badge.dataset.split || -1);
-    const es = split > 0 ? youngEntries(c) : [];
+    // 16.12. 01:48 (MrPantone: badge and young pill go into the card, which
+    // grows out of the badge): the row keeps only the compact badge
+    const es = [];
     const key = t + '|' + JSON.stringify(es);
     const has = !!badge.querySelector('.' + PILL_CLASS);
     if (badge._pk == key && (has == !!es.length) && badge.firstChild && badge.firstChild.nodeValue == t) return;
@@ -920,21 +927,20 @@ function paintColour(row, badge, on) {
         hv.style.cssText = 'position:absolute;z-index:40;pointer-events:none;background-color:#FFF7E8;border-radius:12px;'
             + 'box-shadow:0px 2px 8px rgba(0,0,0,0.3);padding:6px 10px 7px 10px;display:flex;flex-direction:column;opacity:0;';
         host.appendChild(hv);
-        // gone with its row (another page or screen): hidden; a tooltip of
-        // the game's (16.12. 01:34, MrPantone: the card covered the game's
-        // 'not enough cash' popover) hides it while it shows
+        // gone with its row (another page or screen): hidden (16.12. 01:47:
+        // no longer hidden for the game's popover, which shows on every row
+        // the zoo cannot afford; the card lies below it instead)
         const t = setInterval(() => {
             if (!hv.parentNode) { clearInterval(t); return; }
             if (hv.style.display != 'none' && !(hv._row && document.body.contains(hv._row) && hv._row.getBoundingClientRect().height > 0)) hv.style.display = 'none';
-            const tip = gameTooltip();
-            if (tip != !!hv._tipHide) { hv._tipHide = tip; hv.style.visibility = tip ? 'hidden' : 'visible'; }
         }, 150);
     }
     if (hv._row !== row || hv.style.display == 'none' || hv._out) hv._pop = true;
     hv._row = row;
     hv._out = false;
-    const key = JSON.stringify([c.me, c.partner, c.young, c.youngCarry, c.partnerName, c.animalName]);
-    if (hv.dataset.k != key) { hv.dataset.k = key; hoverCard(hv, c); }
+    const head = badge.dataset.long || badge.dataset.short || '';
+    const key = JSON.stringify([head, c.me, c.partner, c.young, c.youngCarry, c.partnerName, c.animalName]);
+    if (hv.dataset.k != key) { hv.dataset.k = key; hoverCard(hv, c, head, badge); }
     hv.style.display = 'flex';
     placeHover(hv, badge, row, 0);
 }
@@ -956,26 +962,18 @@ function cardOut(hv) {
     hv.style.opacity = '0';
     setTimeout(() => { if (hv._out) hv.style.display = 'none'; }, 90);
 }
-function cardTip(hv, up, x) {
-    let tip = hv.querySelector('.tip');
-    if (!tip) {
-        tip = document.createElement('div');
-        tip.className = 'tip';
-        tip.style.cssText = 'position:absolute;width:14px;height:8px;pointer-events:none;';
-        hv.appendChild(tip);
-    }
-    const pts = up ? '0,0 14,0 7,8' : '0,8 14,8 7,0';
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="8" viewBox="0 0 14 8"><polygon points="${pts}" fill="#FFF7E8"/></svg>`;
-    if (tip.dataset.k != svg) { tip.dataset.k = svg; tip.innerHTML = svg; }
-    tip.style.left = `${f2(x - 7)}px`;
-    tip.style.top = `${up ? f2(hv.offsetHeight) : -8}px`;
-}
-function hoverCard(hv, c) {
+function hoverCard(hv, c, head, badge) {
     const sp = c.species;
     hv.textContent = '';
     const el = (css, t) => { const d = document.createElement('div'); d.style.cssText = css; if (t != null) d.textContent = t; return d; };
-    const title = [c.animalName, c.partner ? c.partnerName : ''].filter(Boolean).join(' × ');
-    if (title) hv.appendChild(el('font-size:13px;font-weight:bold;color:#B04A63;white-space:nowrap;margin-bottom:3px;', title));
+    // the head is the badge's own line, in the badge's font, so the card
+    // looks as if the badge opened up
+    if (head) {
+        const bs = badge ? getComputedStyle(badge) : null;
+        const h = el(`white-space:nowrap;margin-bottom:3px;font-weight:bold;color:${bs ? bs.color : '#B04A63'};font-size:${bs ? bs.fontSize : '13px'};`, head);
+        h.className = 'head';
+        hv.appendChild(h);
+    }
     const line = label => {
         const l = el('display:flex;flex-direction:row;align-items:center;min-height:27px;margin-top:2px;');
         l.appendChild(el('width:58px;flex-shrink:0;font-size:12px;font-weight:bold;color:#8A7C6C;white-space:nowrap;', label));
@@ -1008,34 +1006,36 @@ function hoverCard(hv, c) {
 // breeding badge): right after a text change the breeding badge has no width
 // yet; stay invisible until it has. The card sits above the row, left at the
 // badge; a row at the list's clipped top edge gets it beside the young pill
+// 16.12. 01:48 (MrPantone): the card grows out of the badge: its head line
+// sits where the badge's text is, it opens to the right and down (up when
+// the list has no room below), 120 ms size and fade in, 80 ms out
 function placeHover(hv, badge, row, n) {
-    const br = badge.getBoundingClientRect(), h = hv.offsetHeight || 0;
+    const br = badge.getBoundingClientRect(), h = hv.offsetHeight || 0, w = hv.offsetWidth || 0;
     if (br.width > 0 && h > 0 && hv._row === row) {
-        const rr = row.getBoundingClientRect();
-        const pill = badge.querySelector('.' + PILL_CLASS);
-        const pr = pill ? pill.getBoundingClientRect() : null;
-        const ax = pr && pr.width > 0 ? pr.left : br.right + 4;          // anchor: the pill, else the badge's end
-        const at = pr && pr.width > 0 ? pr.top : br.top;
-        const above = at - h - 9 >= Math.max(clipTop(row), 0);
-        const left = Math.max(4, ax - 6);
+        const hd = hv.querySelector('.head');
+        const ox = hd ? hd.offsetLeft : 10, oy = hd ? hd.offsetTop : 6;
+        const left = Math.max(4, br.left - ox);
+        const cb = clipBottom(row);
+        const down = br.top - oy + h <= cb || br.bottom + oy - h < Math.max(clipTop(row), 0);
+        const top = down ? br.top - oy : br.bottom + oy - h;
         const host = hv.parentNode, hr = host && host !== document.body ? host.getBoundingClientRect() : { left: 0, top: 0 };
         hv.style.left = `${f2(left - hr.left)}px`;
-        hv.style.top = `${f2((above ? at - h - 9 : rr.bottom + 9) - hr.top)}px`;
-        cardTip(hv, above, (pr && pr.width > 0 ? pr.left + Math.min(16, pr.width / 2) : ax + 8) - left);
-        hv.style.transformOrigin = `${f2(ax - left + 8)}px ${above ? '100%' : '0%'}`;
+        hv.style.top = `${f2(top - hr.top)}px`;
+        hv.style.transformOrigin = `${f2(br.left - left)}px ${down ? f2(br.top - top) + 'px' : f2(br.bottom - top) + 'px'}`;
         if (hv._pop) {
             hv._pop = false;
+            const sx = Math.min(1, (br.width + 2 * ox) / Math.max(w, 1)), sy = Math.min(1, (br.height + 2 * oy) / Math.max(h, 1));
             hv.style.transition = 'none';
             hv.style.opacity = '0';
-            hv.style.transform = 'scale(0.85)';
+            hv.style.transform = `scale(${f2(sx)}, ${f2(sy)})`;
             setTimeout(() => {
                 if (hv._row !== row || hv._out) return;
                 hv.style.transition = 'opacity 120ms ease-out, transform 120ms ease-out';
                 hv.style.opacity = '1';
-                hv.style.transform = 'scale(1)';
+                hv.style.transform = 'scale(1, 1)';
             }, 16);
         }
-        else if (!hv._out && hv.style.opacity != '1' && hv.style.transform != 'scale(0.85)') hv.style.opacity = '1';
+        else if (!hv._out && hv.style.opacity != '1' && !/scale\(0/.test(hv.style.transform)) hv.style.opacity = '1';
     }
     else if (hv._pop) hv.style.opacity = '0';
     if (n < 6 && (br.width <= 0 || h <= 0 || n < 2)) setTimeout(() => { if (hv._row === row && hv.style.display != 'none') placeHover(hv, badge, row, n + 1); }, br.width <= 0 || h <= 0 ? 40 : 120);
@@ -1065,27 +1065,33 @@ function ensureStyle() {
 // 'left', the root is position:relative) so its arrow points at the row's
 // price button; its content stays the game's
 let tipMoved = false;
+// the game draws the popover and its arrow each in a Constraint box whose
+// left/top it sets on every update (16.12. 01:47: our 'left' was written
+// over): we shift both boxes with a transform, which it leaves alone
 function moveGameTip() {
-    if (!hoverRow || !onMarketScreen()) return;
+    const tips = [...document.querySelectorAll('.Tooltip_root')].filter(t => { const r = t.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+    const arrows = [...document.querySelectorAll('.TooltipArrow_root')].filter(t => { const r = t.getBoundingClientRect(); return r.width > 0 && r.height > 0; });
+    const box = el => el.parentElement && el.parentElement.style.position == 'absolute' ? el.parentElement : el;
+    const tx = el => parseFloat((box(el).style.transform.match(/translateX\((-?[\d.]+)px\)/) || [])[1]) || 0;
+    if (!hoverRow || !onMarketScreen() || !tips.length) return;
     const price = hoverRow.querySelector('.MarketAnimalListItem_price');
     if (!price) return;
-    const pr = price.getBoundingClientRect();
+    const pr = price.getBoundingClientRect(), rr = hoverRow.getBoundingClientRect();
     if (!(pr.width > 0)) return;
-    for (const t of document.querySelectorAll('.Tooltip_root')) {
-        if (!t.querySelector('.listItemTooltip')) continue;
-        const ar = t.querySelector('.TooltipArrow_root');
-        const tr = t.getBoundingClientRect();
-        if (!(tr.width > 0)) continue;
-        const ax = ar ? (r => r.left + r.width / 2)(ar.getBoundingClientRect()) : tr.left + tr.width / 2;
-        const d = pr.left + pr.width / 2 - ax;
-        if (Math.abs(d) < 1) continue;
-        // the box stays inside the window
-        const cur = parseFloat(t.style.left) || 0;
-        let next = cur + d;
+    for (const t of tips) {
+        const r = t.getBoundingClientRect();
+        // only a popover at this row (just above or below it)
+        if (r.bottom < rr.top - 60 || r.top > rr.bottom + 60) continue;
+        const a = arrows.find(x => { const q = x.getBoundingClientRect(); return q.top >= r.top - 30 && q.bottom <= r.bottom + 30; });
+        const cur = tx(t);
+        const ax0 = (a ? (q => q.left + q.width / 2)(a.getBoundingClientRect()) - tx(a) : r.left + r.width / 2 - cur);
+        const want = pr.left + pr.width / 2 - ax0;
+        // the box stays inside the window; the arrow follows the price
         const maxRight = (window.innerWidth || 1e9) - 8;
-        if (tr.right + d > maxRight) next -= tr.right + d - maxRight;
-        t.style.left = `${f2(next)}px`;
-        if (!tipMoved) { tipMoved = true; badgeNote('Tooltip verschoben (Tooltip_root mit listItemTooltip, an MarketAnimalListItem_price)'); }
+        const boxShift = Math.min(want, maxRight - (r.right - cur));
+        if (Math.abs(boxShift - cur) >= 1) box(t).style.transform = `translateX(${f2(boxShift)}px)`;
+        if (a && Math.abs(want - tx(a)) >= 1) box(a).style.transform = `translateX(${f2(want)}px)`;
+        if (!tipMoved) { tipMoved = true; badgeNote(`Tooltip verschoben (${String(t.className).trim()}, by ${Math.round(want)} px to the price button)`); }
     }
 }
 
@@ -1117,6 +1123,13 @@ function fill(badge, text, split = -1) {
 
 // 06.12. (MrPantone: the first row's badge was cut off): the list clips at its
 // top edge; a row right below that edge keeps its badge inside the row
+function clipBottom(row) {
+    for (let n = row.parentElement; n && n != document.body; n = n.parentElement) {
+        const ov = getComputedStyle(n).overflowY;
+        if (ov && ov != 'visible') return n.getBoundingClientRect().bottom;
+    }
+    return window.innerHeight || 1e9;
+}
 function clipTop(row) {
     for (let n = row.parentElement; n && n != document.body; n = n.parentElement) {
         const ov = getComputedStyle(n).overflowY;
@@ -1351,7 +1364,10 @@ function sortRankOf(l) {
 function listInst() {
     const row = document.querySelector(ROW_SELECTOR);
     for (let n = row; n && n != document.body; n = n.parentElement) {
-        for (let c = n._component; c; c = c._parentComponent) if (typeof c.onSetListItems == 'function' && c._col) return c;
+        // preact 8: a node holds the OUTERMOST component rendering it, the
+        // inner ones hang below it (_component) (16.12. 01:46: walking up
+        // found nothing)
+        for (let c = n._component; c; c = c._component) if (typeof c.onSetListItems == 'function' && c._col) return c;
     }
     return null;
 }
@@ -1396,7 +1412,13 @@ function sortSet() {
     const ls = src && lastDecorate ? lastDecorate[0].filter(l => l.source == src && l.key) : [];
     if (ls.length < 2) return 'no animals';
     const inst = listInst();
-    if (!inst) return 'the game list component was not found';
+    if (!inst) {
+        // which components the rows' ancestors carry, for the next try
+        const seen = [];
+        for (let n = document.querySelector(ROW_SELECTOR); n && n != document.body && seen.length < 12; n = n.parentElement)
+            for (let c = n._component; c; c = c._component) { const nm = (c.constructor && c.constructor.name) || '?'; if (!seen.includes(nm)) seen.push(nm); }
+        return `the game list component was not found (components above the rows: ${seen.join(', ') || 'none'})`;
+    }
     sortHook(inst);
     sortRank = new Map();
     let known = 0;

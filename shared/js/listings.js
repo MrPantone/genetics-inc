@@ -62,7 +62,10 @@ export async function readRows(path = MARKET_LIST, sSource = 'market') {
             morph: /Default/i.test(morphRaw) ? '' : 'colour morph ' + morphRaw,
             // 16.12. (MrPantone's warthogs Alake, Juma: genes AA at 1, the game says
             // the normal coat): the game's explicit 'normal' is kept
-            morphDefault: /_Variation_Default_/i.test(morphRaw),
+            // 16.12. 01:48 (Alake showed filled again): any 'Default' label counts,
+            // as for 'morph' above; the raw label goes along for the log
+            morphDefault: /Default/i.test(morphRaw),
+            morphLabel: morphRaw,
             price: sSource == 'market' ? val(ctx, 'auctionPrice') : undefined,
             priceNum: sSource == 'market' ? priceNumber(val(ctx, 'auctionPrice')) : null,
             // seller zoo and currency of an offer (the game's list item fields)

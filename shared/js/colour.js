@@ -451,6 +451,7 @@ export function poolBeaconText(entries) {
 // { me: {shows, carries, unknown, vis}, partner: {...}|null, young: [{col, pct}]|null, species }
 // young: null = not known (a side unknown), [] = no colour
 const checks = [];
+const labelSeen = new Set();
 export const takeColourChecks = () => checks.splice(0);
 function sideOf(x) {
     if (!x || !x.genes) return null;
@@ -468,6 +469,10 @@ function sideOf(x) {
     // the coat is the normal one (Default key, or a sex coat), an AA does not
     // show: it is drawn as carried, and logged for the rule check
     const plainKey = x.morphDefault || (!vis && morphKey(x) && !morphKey(x).switchNo);
+    if (c && c.shows.length && (x.source == 'market' || x.source == 'storage') && !labelSeen.has(x.key) && labelSeen.size < 60) {
+        labelSeen.add(x.key);
+        if (checks.length < 100) checks.push(`Colour label: ${x.source} ${x.species} ${x.name} - genes AA at ${c.shows.join(',')}, game label '${x.morphLabel ?? ''}' -> ${plainKey ? 'normal coat, drawn as carried' : 'shown'}`);
+    }
     if (c && c.shows.length && plainKey && (x.source == 'market' || x.source == 'storage')) {
         if (checks.length < 100) checks.push(`Colour check: ${x.species} ${x.name} - genes AA at ${c.shows.join(',')}, game says ${x.morphDefault ? 'Default' : String(x.morph || '').replace(/^colour morph\s*/, '')}`);
         return { shows: [], carries: c.shows.concat(c.carries).sort((p, q) => p - q), unknown: false, vis: '' };
