@@ -131,7 +131,7 @@ function disc(size, bg) {
 }
 // the colours of one side for ring and chips: [[colour, shown]], shown colours
 // first, then carried ones, each by switch number
-function colourList(sp, x) {
+export function colourList(sp, x) {
     if (!x || x.unknown && !x.vis) return [];
     if (!x.shows.length && !x.carries.length) return x.vis ? [[chipColour(sp, 0, x.vis)[0], true, 0]] : [];
     const by = a => a.slice().sort((p, q) => p - q);
@@ -730,7 +730,7 @@ function mixHex(a, b) {
     const p = h(a), q = h(b);
     return '#' + p.map((v, i) => Math.round((v + q[i]) / 2).toString(16).padStart(2, '0')).join('');
 }
-function ownChip(d, col, shown, n, hid = false) {
+export function ownChip(d, col, shown, n, hid = false) {
     const o = document.createElement('div');
     o.style.cssText = `position:relative;flex-shrink:0;width:${f2(d)}px;height:${f2(d)}px;`;
     o.innerHTML = chipSvg(col, shown, hid);

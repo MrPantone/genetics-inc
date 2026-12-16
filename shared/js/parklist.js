@@ -8,9 +8,10 @@
 // The game's list is virtualised and positions its rows itself: the row's
 // own style is never touched. The mark is a small pill inside the species
 // cell (that cell only gets position:relative so the pill can sit in it).
-import { colourOfListing, chipColour, colourName, realOnly } from './colour.js';
+import { colourOfListing, colourName, realOnly } from './colour.js';
 import { plain, sameSpecies, speciesLabel } from './gameui.js';
 import { txl } from './i18n.js';
+import { colourList, ownChip, chipFigure, rowKey } from './badges.js';
 
 export const PARK_ROW = '.AnimalListItem_root';
 export const PARK_MARK = 'GL_parkColour';
@@ -20,25 +21,35 @@ export const PARK_MARK = 'GL_parkColour';
 // name column just before the species cell; they may overlap the row's edge.
 // They hang on the row (the species cell clips its children), placed from
 // the cells' positions; colours set one style property at a time.
-const CHIP = 18;
-function chip(sp, n, filled) {
-    const [bg, fg] = chipColour(sp, n, '');
-    const light = /^#F/i.test(bg);
-    const d = document.createElement('div');
-    d.style.cssText = `display:flex;align-items:center;justify-content:center;width:${CHIP}px;height:${CHIP}px;margin:0 1px;border-radius:${CHIP}px;`
-        + `font-size:11px;font-weight:bold;line-height:${CHIP}px;box-sizing:border-box;`;
-    d.style.borderStyle = 'solid';
-    d.style.backgroundColor = filled ? (light ? '#FFFFFF' : bg) : '#FFF2DD';
-    d.style.color = filled ? fg : (light ? '#9A8A75' : '#5B4A35');
-    d.style.borderWidth = filled ? (light ? '2px' : '0px') : '2px';
-    // 06.12. (MrPantone: white 'shows' and 'carries' looked alike): a light
-    // colour shows as white with a dark rim, carries as a faint pale ring
-    d.style.borderColor = light ? (filled ? '#6B5A45' : '#D9CFC0') : bg;
-    // 06.12. (MrPantone: the 4 sat off centre): the line height must fit inside
-    // the rim (box-sizing border-box), or the digit is pushed down
-    d.style.lineHeight = `${CHIP - 2 * (parseFloat(d.style.borderWidth) || 0)}px`;
-    d.textContent = String(n);
-    return d;
+const CHIP = 22;   // 16.12.: as the trade hub's chips, a bit smaller for the park rows
+
+// 16.12. 15:20 (two animals of one name got one animal's chips in the
+// storage): a name that two park animals share is told apart by the game's
+// row ID (if it is the GUID), the species, the place and the age in the row
+let pickNoted = 0;
+function pickAnimal(row, cands, sp) {
+    if (cands.length <= 1) return cands[0];
+    const rk = rowKey(row);
+    const byKey = rk && cands.find(x => x.guid && String(x.guid) == rk);
+    if (byKey) return byKey;
+    let c = cands.filter(x => sameSpecies(speciesLabel(x.species), sp));
+    if (c.length <= 1) return c[0];
+    const text = plain(row.textContent || '');
+    const at = c.filter(x => x.habitat && text.includes(x.habitat));
+    if (at.length) c = at;
+    if (c.length > 1) {
+        const mAge = /(\d+(?:\.\d+)?)\s*(?:years?|yrs?|Jahre?)/i.exec(text);
+        const age = mAge ? Number(mAge[1]) : NaN;
+        if (isFinite(age)) {
+            const near = c.filter(x => x.ageYears != null && Math.abs(x.ageYears - age) < 0.15);
+            if (near.length) c = near;
+        }
+    }
+    if (c.length > 1 && pickNoted < 5) {
+        pickNoted++;
+        try { console.log(`Park list: ${c.length} animals for one row (${text.slice(0, 60)}), row ID ${rk || 'none'}`); } catch (e) { /* */ }
+    }
+    return c.length == 1 ? c[0] : null;
 }
 
 // mine: the park animals (name, species, genes); colourOf(a) -> { shows, carries } or null
@@ -61,7 +72,7 @@ export function markParkList(mine, colourOf = colourOfListing) {
         const spEl = cell.querySelector('.AnimalListItem_label');
         const cands = byName.get(nameEl ? String(nameEl.textContent || '').trim() : '') || [];
         const sp = spEl ? spEl.textContent : '';
-        const m = cands.length == 1 ? cands[0] : cands.find(x => sameSpecies(speciesLabel(x.species), sp));
+        const m = pickAnimal(row, cands, sp);
         const c0 = m ? colourOf(m) : null;
         const c = c0 ? realOnly(c0, m.species) : null;
         let tag = [...row.children].find(x => x.classList && x.classList.contains(PARK_MARK));
@@ -69,25 +80,43 @@ export function markParkList(mine, colourOf = colourOfListing) {
             if (tag) tag.remove();
             return;
         }
-        const key = `${m.species}|${c.shows.join(',')}|${c.carries.join(',')}|${c.shows.concat(c.carries).map(n => colourName(m.species, n)).join(',')}`;
+        const H = Math.max(16, Math.min(40, (row.offsetHeight || 40) - 6));
+        const cols = colourList(m.species, c);
+        const fig = chipFigure(cols.length, cols.length <= 2 ? 2 * CHIP + 2 : H, cols.length <= 2 ? CHIP : H);
+        const key = `${fig.d}|${m.species}|${c.shows.join(',')}|${c.carries.join(',')}|${c.shows.concat(c.carries).map(n => colourName(m.species, n)).join(',')}`;
         if (!tag) {
             tag = document.createElement('div');
             tag.className = PARK_MARK;
-            tag.style.cssText = 'position:absolute;z-index:6;display:flex;flex-direction:row;align-items:center;pointer-events:none;';
+            tag.style.cssText = 'position:absolute;z-index:6;display:flex;flex-direction:row;align-items:center;justify-content:flex-end;pointer-events:none;margin:0px;';
             row.appendChild(tag);
         }
         if (tag.dataset.k != key) {
             tag.dataset.k = key;
             while (tag.firstChild) tag.removeChild(tag.firstChild);
-            c.shows.forEach(n => tag.appendChild(chip(m.species, n, true)));
-            c.carries.forEach(n => tag.appendChild(chip(m.species, n, false)));
+            // 16.12. 15:20 (MrPantone: the chips' style as in the trade hub):
+            // the same chips and figure as the market's colour column
+            const figBox = document.createElement('div');
+            figBox.style.cssText = `position:relative;flex-shrink:0;margin:0px;width:${fig.w.toFixed(2)}px;height:${fig.h.toFixed(2)}px;`;
+            cols.map((x, i) => [x, i]).reverse().forEach(([[col, shown, n, hid], i]) => {
+                const ch = ownChip(fig.d, col, shown, n, hid);
+                ch.style.position = 'absolute';
+                ch.style.left = `${fig.at[i][0].toFixed(2)}px`;
+                ch.style.top = `${fig.at[i][1].toFixed(2)}px`;
+                figBox.appendChild(ch);
+            });
+            tag.appendChild(figBox);
+            tag.dataset.w = String(fig.w);
         }
-        // right end of the name column = just left of the species cell, centred in the row
+        // right end of the name column = just left of the species cell; the
+        // box is the row's height and centres the figure itself (flex)
         try {
             const rr = row.getBoundingClientRect(), cr = cell.getBoundingClientRect();
-            const w = (c.shows.length + c.carries.length) * (CHIP + 2);
-            tag.style.left = `${Math.round(cr.left - rr.left - w - 3)}px`;
-            tag.style.top = `${Math.round((cr.top - rr.top) + (cr.height - CHIP) / 2)}px`;
+            const k = row.offsetWidth / (rr.width || 1) || 1;
+            const w = Number(tag.dataset.w) || CHIP;
+            tag.style.left = `${Math.round((cr.left - rr.left) * k - w - 4)}px`;
+            tag.style.width = `${Math.ceil(w)}px`;
+            tag.style.top = '0px';
+            tag.style.height = `${row.offsetHeight}px`;
         }
         catch (e) { /* next round */ }
     });
