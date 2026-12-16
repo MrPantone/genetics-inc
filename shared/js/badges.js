@@ -544,6 +544,7 @@ export function chipFigure(k, w, h) {
     }
     return { d, w: S, h: S, at };
 }
+let colGap = 0;   // the game's gap between header cells (set by colHeader)
 function paintColumn(row, geo, sp, cols, young) {
     let box = ourChild(row, COL_CLASS);
     if (!cols.length) { if (box) box.remove(); return; }
@@ -591,7 +592,7 @@ function paintColumn(row, geo, sp, cols, young) {
     const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
     const li = row.querySelector('.MarketAnimalListItem_listRoot') || row, lr = li.getBoundingClientRect();
     const at = gapOn && mat0 && mat0._blGap ? offsetIn(mat0, ref) : null;
-    const left = at ? `${f2(at.x - padL(ref) + cellEnd(mat0) + Math.max(0, (INT_W * remPx() - fig.w) / 2))}px`
+    const left = at ? `${f2(at.x - padL(ref) + cellEnd(mat0) + colGap + Math.max(0, (INT_W * remPx() - colGap - fig.w) / 2))}px`
         : `${f2(span.x + Math.max(0, (span.w - fig.w) / 2) - rr.left - (ref.clientLeft || 0))}px`;
     // 16.12. 00:26 (MrPantone: after scrolling the first row's chip sat above
     // its row): the row's place from the layout offsets (not cut by the
@@ -1128,7 +1129,11 @@ function ensureStyle() {
     document.addEventListener('mousemove', onMove, true);
     // a click selects or deselects rows: mark the badges a moment later
     document.addEventListener('click', () => { setTimeout(markSelected, 60); setTimeout(markSelected, 300); }, true);
-    setInterval(() => { try { moveGameTip(); } catch (e) { /* next time */ } }, 80);
+    // 16.12. 02:34 (MrPantone: the popover jumps visibly when it shows): moved
+    // in every frame, so it is in place in its first frame
+    const raf = window.requestAnimationFrame;
+    if (raf) { const f = () => { try { moveGameTip(); } catch (e) { /* next frame */ } raf(f); }; raf(f); }
+    else setInterval(() => { try { moveGameTip(); } catch (e) { /* next time */ } }, 80);
 }
 // 16.12. 01:35 (MrPantone: the game's row popover, e.g. 'not enough cash',
 // sits in the middle of the row): in the market it is moved sideways (style
@@ -1672,9 +1677,14 @@ function colHeader(lh) {
     anchorIn(hp.a);
     if (h.parentNode !== hp.a) hp.a.appendChild(h);
     const set = (k, v) => { if (h.style[k] != v) h.style[k] = v; };
-    set('left', `${f2(cellEnd(hp.a))}px`);
+    // 16.12. 02:34 (MrPantone: the gap before our header, see the
+    // underlines): the game's own gap between two header cells, taken from
+    // the maturity cell and the one before it, opens our cell too
+    const pv = hp.a.previousElementSibling;
+    if (pv && pv.offsetWidth > 0) { const g = hp.a.offsetLeft - (pv.offsetLeft + pv.offsetWidth); if (g >= 0 && g < 40) colGap = g; }
+    set('left', `${f2(cellEnd(hp.a) + colGap)}px`);
     set('top', '0px');
-    set('width', `${f2(INT_W * remPx())}px`);
+    set('width', `${f2(INT_W * remPx() - colGap)}px`);
     set('height', `${f2(hp.a.clientHeight || hp.a.offsetHeight)}px`);
     set('opacity', labelWait ? '0' : '1');
     return h;
