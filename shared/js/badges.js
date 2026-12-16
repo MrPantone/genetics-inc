@@ -789,7 +789,13 @@ function paintBadge(badge, on) {
     // skips painting its text now and then), and an empty one is logged
     const edge = badge.style.top == '3px';
     if (!t && !badge._emptyNoted) { badge._emptyNoted = true; const r = rowOf(badge); badgeNote(`Badge empty: ${r && r._bl ? r._bl.name : '?'} (no text for it: short '${badge.dataset.short || ''}', long '${(badge.dataset.long || '').slice(0, 30)}')`); }
-    if (!edge && badge._pk == key && (has == !!es.length) && badge.firstChild && badge.firstChild.nodeValue == t) return;
+    // 16.12. 11:50 (MrPantone's video: the first badge went empty while the
+    // mouse was on the Maturity header): rewriting the text on every paint
+    // (09:58) kept the UI engine from ever painting it while the header's
+    // hover set off one paint after another; the text is written only when
+    // it changed again
+    if (badge._pk == key && (has == !!es.length) && badge.firstChild && badge.firstChild.nodeValue == t) return;
+    if (edge && badge.firstChild && badge.firstChild.nodeValue == t && !es.length) { badge._pk = key; return; }
     badge._pk = key;
     badge.style.display = 'block';
     badge.textContent = t;
@@ -1134,6 +1140,11 @@ function ensureStyle() {
     if (listening) return;
     listening = true;
     const onMove = e => {
+        const hh = document.querySelector('.' + SORT_CLASS + '.head');
+        if (hh && hh._blHover) {
+            const inH = hh.contains(e.target);
+            if (inH != !!hh._blIn) { hh._blIn = inH; try { hh._blHover(inH); } catch (x) { /* next move */ } }
+        }
         const row = rowOf(e.target);
         if (row == hoverRow) return;
         const old = hoverRow;
@@ -1437,7 +1448,7 @@ export function decorate(listings, pick = badgeFor) {
             badgeNote(`Colour: ${b.colour.me.vis ? 'shows by text' : 'genes say shows, row text plain'} | ${l.species || '?'} ${l.name || '?'} | shows ${b.colour.me.shows.join(',')} carries ${b.colour.me.carries.join(',') || '-'} | vis=${b.colour.me.vis || '-'} | morph=${l.morph === undefined ? 'unknown' : JSON.stringify(l.morph)}`);
         const tk = b.text + '|' + (b.split == null ? -1 : b.split);
         if (badge.dataset.t != tk) { badge.dataset.t = tk; fill(badge, b.text, b.split == null ? -1 : b.split); }
-        else if (moved) { badge.textContent = ''; badge._pk = '#'; paintBadge(badge, false); }
+        else if (moved) { badge._pk = '#'; paintBadge(badge, false); }
         if (moved) { const ring = ourChild(row, RING_CLASS); if (ring) ring.dataset.k = ''; }
         // 06.12. (MrPantone: the top row's badge still came up empty): the game's
         // UI engine sometimes skips painting the text of a badge right at the
@@ -1789,8 +1800,10 @@ function colHeader(lh) {
                 }
                 else { h.style.backgroundColor = ''; tab.style.backgroundColor = ''; }
             };
-            h.addEventListener('mouseenter', () => on(true));
-            h.addEventListener('mouseleave', () => on(false));
+            // 16.12. 11:50 (MrPantone's video: no hover on our header at all):
+            // mouseenter/leave do not come here; the page's own mouse moves
+            // decide (see ensureStyle)
+            h._blHover = on;
             // inside the game's maturity cell: our clicks stay ours
             tab.addEventListener('click', e => { e.stopPropagation(); e.preventDefault(); sortClick(e); });
             for (const ev of ['mousedown', 'mouseup']) h.addEventListener(ev, e => e.stopPropagation());
