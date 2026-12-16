@@ -54,7 +54,7 @@ import chainlearn as CL
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.10.9"
+VERSION = "1.10.10"
 # 1.10.5 (16.12., MrPantone: after quitting, the game's crash reporter keeps the
 # old PlanetZoo2.exe alive for minutes): a second game process = the new
 # game; the helper leaves the old one at once
@@ -198,6 +198,7 @@ MARKET_LIVE = 120
 # not one of the 16 hint regions. Both now also look at the small regions
 # within +-BEACON_NEAR of the last beacon (a short VirtualQueryEx walk).
 BEACON_NEAR = 16 * 1024 * 1024
+BEACON_NEAR_START = 64 * 1024 * 1024   # 1.10.10: around old finds after a game start
 STALE_BEACON = 30          # s without a newer beacon seq -> look for a newer copy
 # 1.10.3 (MrPantone 14.12. 17:40: rings took minutes; helper.log: seq 56 with 12
 # pool animals read from 17:32:53 to 17:35:42 while the page was at seq 62):
@@ -609,6 +610,30 @@ class Helper:
                     break
                 b = None
                 time.sleep(0.5)
+        # 1.10.10 (MrPantone 16.12.: park chips 2 min after a game start, the
+        # beacon took an 89 s full search): the game lays its memory out
+        # about the same way every start (the mailbox is found next to its
+        # old address in < 1 s); the beacon lives in the same Lua heap, so
+        # the memory around the old beacon regions and the mailbox goes first
+        if not b and (self.beacon_hint or self.mail_hint):
+            t0, end = time.time(), time.time() + 8
+            while not b and time.time() < end:
+                anchors = list(self.beacon_hint) + list(self.mail_hint)
+                near = []
+                for rb, rs in T.writable_regions(handle):
+                    for a in anchors:
+                        lo, hi = max(rb, a - BEACON_NEAR_START), min(rb + rs, a + BEACON_NEAR_START)
+                        if hi - lo > 64:
+                            near.append((lo, hi - lo))
+                            break
+                b = B.find_beacon(read, near)
+                if b and b[1]["seq"] < self.beacon_seq:
+                    b = None
+                if not b:
+                    time.sleep(0.3)
+            if b and not getattr(self, "said_near", False):
+                self.said_near = True
+                say(f"Beacon nahe der alten Stelle gefunden ({time.time() - t0:.1f} s)")
         end = time.time() + 15
         while not b and time.time() < end:
             b = B.find_beacon(read, [r for r in T.writable_regions(handle) if r[1] <= 0x200000])
