@@ -1211,12 +1211,19 @@ function sortSet() {
         const v = r * 10000 + i;
         setVal(x.ctx, 'sortField', num ? v : String(v).padStart(8, '0'));
     });
-    badgeNote(`Colour sort: ${src}, ${items.length} animals, ${sortDir > 0 ? 'up' : 'down'} (sortField was ${typeof items[0].old})`);
+    const known = items.filter(x => x.r < 300).length;
+    const back = items.filter(x => val(x.ctx, 'sortField') !== x.old).length;
+    badgeNote(`Colour sort: ${src}, ${items.length} animals (${known} with known colour genes), ${sortDir > 0 ? 'up' : 'down'}; sortField was ${typeof items[0].old} e.g. ${JSON.stringify(items[0].old)}, ${back} values changed`);
     return '';
 }
+// 16.12. 01:10: an error in the click (the game's data store refusing the
+// write) was silent: it is logged now, and the sort undone
 function sortClick(e) {
     e.stopPropagation();
     e.preventDefault();
+    try { sortStep(); } catch (x) { badgeNote(`Colour sort: error ${String((x && x.message) || x)}`); try { sortOff(''); } catch (y) { /* nothing more */ } }
+}
+function sortStep() {
     if (sortOn && sortDir < 0) { sortOff('click'); return; }
     if (sortOn) sortDir = -1;
     const why = sortSet();
@@ -1258,6 +1265,7 @@ function colHover(on) {
         li.appendChild(b);
     }
 }
+let headMemo = '';
 function colHeader(lh) {
     const hp = headPair(lh);
     if (!hp) return null;
@@ -1290,11 +1298,21 @@ function colHeader(lh) {
         badgeNote('Colour header: made from the maturity header');
     }
     const ref = h.offsetParent || lh, rr = ref.getBoundingClientRect(), mr = hp.a.getBoundingClientRect();
-    const w = INT_W * remPx();
+    // 16.12. 01:12 (MrPantone: header and column not on top of each other): the
+    // header cell takes the colour gap of the rows (row maturity right edge to
+    // row rating left edge), not the header's own maturity edge
+    const row0 = intPairs().find(p => !p.head && p.a);
+    const g = row0 ? gapGeo(row0) : null;
+    const x = g ? g.x : mr.right, w = g ? g.w : INT_W * remPx();
     const set = (k, v) => { if (h.style[k] != v) h.style[k] = v; };
-    set('left', `${f2(mr.right - rr.left - (ref.clientLeft || 0))}px`);
+    set('left', `${f2(x - rr.left - (ref.clientLeft || 0))}px`);
     set('top', `${f2(mr.top - rr.top - (ref.clientTop || 0))}px`);
     set('width', `${f2(w)}px`);
+    const memo = `${Math.round(x)}/${Math.round(w)}`;
+    if (g && memo != headMemo && !labelWait) {
+        headMemo = memo;
+        setTimeout(() => { const hr = h.getBoundingClientRect(); badgeNote(`Colour header: header x/w ${Math.round(hr.left)}/${Math.round(hr.width)} vs row x/w ${Math.round(g.x)}/${Math.round(g.w)}`); }, 0);
+    }
     set('height', `${f2(mr.height)}px`);
     set('opacity', labelWait ? '0' : '1');
     return h;
