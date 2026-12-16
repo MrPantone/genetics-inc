@@ -178,9 +178,14 @@ function watchList() {
     const ours = n => isOurNode(n);
     new MutationObserver(muts => {
         // our own badges never trigger a rescan
-        if (muts.every(m => ours(m.target) || [...m.addedNodes, ...m.removedNodes].every(ours))) return;
+        // 16.12. 02:25 (MrPantone: after the colour sort the chips and the card
+        // stayed where they were): the game reuses its row elements and only
+        // changes their text, so text changes count too, except the offers'
+        // clocks ticking
+        const tick = m => m.type == 'characterData' && /^\s*[\d:.,]*\s*$/.test(String(m.target.nodeValue || ''));
+        if (muts.every(m => tick(m) || ours(m.target) || [...m.addedNodes, ...m.removedNodes].every(ours))) return;
         onChange();
-    }).observe(document.body, { childList: true, subtree: true });
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
 }
 
 // BreedLab's page does all this itself: never both

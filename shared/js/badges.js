@@ -811,6 +811,7 @@ function longText(c) {
 }
 
 const ourChild = (row, cls) => row.querySelector('.' + cls);
+const chipSeen = new Set();
 function dropColour(row) {
     for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS, HOVER_CLASS, COL_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
 }
@@ -825,7 +826,15 @@ function paintColour(row, badge, on) {
     const geo = badgeOpts.colourStyle == 'column' || !badgeOpts.colourStyle ? colGeometry() : null;
     if (geo) {
         for (const cls of [RING_CLASS, YOUNG_CLASS, YOUNG_BACK_CLASS]) { const n = ourChild(row, cls); if (n) n.remove(); }
-        paintColumn(row, geo, c.species, colourList(c.species, c.me), []);   // young: in the breeding badge
+        const cl = colourList(c.species, c.me);
+        // 16.12. 02:25 (MrPantone: every warthog row showed chip 1): which
+        // chips each row got, once per animal and chip set
+        const ck = `${row._bl && row._bl.name}|${cl.map(x => (x[1] ? 's' : 'c') + x[2]).join(',')}`;
+        if (!chipSeen.has(ck) && chipSeen.size < 80) {
+            chipSeen.add(ck);
+            badgeNote(`Colour chips: ${row._bl ? row._bl.name : '?'} -> ${cl.map(x => (x[1] ? '' : 'carried ') + x[2]).join(', ') || 'none'}`);
+        }
+        paintColumn(row, geo, c.species, cl, []);   // young: in the breeding badge
     }
     else {
         { const n = ourChild(row, COL_CLASS); if (n) n.remove(); }
@@ -1438,7 +1447,7 @@ export function rowSignature() {
 // list component (ManagementListComponent, found through the rows' DOM) is
 // given our comparator: its own list-building takes it like the sort
 // function a screen can pass, so the game renders the rows in our order
-let keptNoted = false;
+let keptNoted = false, sortLogAt = 0;
 let sortOn = false, sortDir = 1, sortRows = '', sortRank = new Map(), sortN = 0, sortInst = null;
 const rowsKey = rows => rows.map(r => { const b = r.querySelector('.' + BADGE_CLASS); return b ? b.dataset.t || '' : ''; }).sort().join('|');
 function sortRankOf(l) {
@@ -1474,6 +1483,14 @@ function sortHook(inst) {
     inst.onSetListItems = f => {
         const ours = sortOn && sortInst === inst;
         if (ours && f && !keptNoted) { keptNoted = true; badgeNote('Colour sort: kept after game update (the game asked for its own order)'); }
+        if (ours && Date.now() - sortLogAt > 2000) {
+            // 16.12. 02:25 (MrPantone: still jumps back): what the game asks for,
+            // and how many of its rows our ranks know
+            sortLogAt = Date.now();
+            const src = (inst._col && inst._col.source) || [];
+            const hit = src.filter(x => sortRank.has(String(x[x.length - 1]))).length;
+            badgeNote(`Colour sort: list rebuilt by the game (own order ${f ? 'asked' : 'not asked'}, ${src.length} rows, ${hit} ranked${hit < src.length && src[0] ? `, key e.g. ${String(src[0][src[0].length - 1])}` : ''})`);
+        }
         return inst._blOrig(ours ? sortCmp : f);
     };
 }
