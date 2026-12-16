@@ -453,6 +453,7 @@ function colIntegrate() {
     for (const p of pairs) if (p.a) { fixW(p.a, MAT_W * rem); fixW(nextGame(p.r), APP_W * rem); gapSet(p.a, w, p.head); }
     gapOn = true;
     geoAt = 0;
+    try { alignLog(hp, row0); } catch (e) { /* diagnosis only */ }
     const g = gapGeo(row0);
     const memo = `${headPage(listHead())} ${Math.round(w)} ${g ? Math.round(g.w) : '-'}`;
     if (memo != gapMemo) {
@@ -461,6 +462,25 @@ function colIntegrate() {
     }
 }
 // the free gap in a row: from the maturity box's end to the rating box
+// 16.12. 01:43 (MrPantone: 'Spalten verschoben!'): once per screen and width,
+// every header cell and every cell of the first row, left/width and class,
+// so header and row columns can be compared one by one
+let alignMemo = '';
+function alignLog(hp, row0) {
+    const cells = box => [...box.children].filter(e => !isOurNode(e)).map(e => {
+        const r = e.getBoundingClientRect(), c = String(e.className || '').split(' ').filter(x => !/^(hovered|hover|toggled|focused)$/.test(x)).slice(0, 2).join('.');
+        return `${c || e.tagName}@${Math.round(r.left)}+${Math.round(r.width)}`;
+    });
+    const hb = hp.a.parentNode, rb = row0.a.parentNode;
+    if (!hb || !rb) return;
+    const key = headPage(listHead()) + ' ' + Math.round(hb.getBoundingClientRect().width);
+    if (key == alignMemo) return;
+    alignMemo = key;
+    setTimeout(() => {
+        badgeNote(`Columns header (${headPage(listHead())}): ${cells(hb).join(' | ')}`);
+        badgeNote(`Columns row (${headPage(listHead())}): ${cells(rb).join(' | ')}`);
+    }, 400);
+}
 function gapGeo(p) {
     const r = p.a.getBoundingClientRect(), x = r.right, w = p.r.getBoundingClientRect().left - x;
     return w >= 14 ? { x, w } : null;
