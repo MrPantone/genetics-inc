@@ -588,7 +588,12 @@ function paintColumn(row, geo, sp, cols, young) {
     const cell0 = row.querySelector('.MarketAnimalListItem_container.ratings');
     const mat0 = cell0 && prevGame(cell0);
     if (box.style.marginTop) box.style.marginTop = '';
-    if (box.parentNode !== row) row.appendChild(box);
+    // 16.12. 11:42 (MrPantone: the chips jump when a scroll stops): the box
+    // lives in the row's list item, positioned from it, so it moves with the
+    // row while the game's list scrolls (it stood in the list's frame before)
+    const host = row.querySelector('.MarketAnimalListItem_listRoot') || row;
+    if (host !== row) anchorIn(host);
+    if (box.parentNode !== host) host.appendChild(box);
     const ref = box.offsetParent || row, rr = ref.getBoundingClientRect();
     const li = row.querySelector('.MarketAnimalListItem_listRoot') || row, lr = li.getBoundingClientRect();
     const at = gapOn && mat0 && mat0._blGap ? offsetIn(mat0, ref) : null;
@@ -1271,6 +1276,8 @@ function badgeTop(row, badge) {
 // names repeat across species (a hyena and a penguin both called Bogosi):
 // the row must also show the listing's species, and come from the same
 // list (market rows: offers, storage rows: storage animals)
+const twiceSeen = new Set();
+let reusedN = 0;
 export function listingOfRow(row, byName, taken = null) {
     const text = rowText(row);
     const fromList = onMarketScreen() ? 'market' : (onStorageScreen() ? 'storage' : '');
@@ -1278,6 +1285,16 @@ export function listingOfRow(row, byName, taken = null) {
         && (!fromList || x.source == fromList)
         && text.toLowerCase().includes(String(speciesLabel(x.species)).toLowerCase()));
     if (!cands.length) return null;
+    // 16.12. 11:40 (MrPantone: leucistic Alake and Juma without a chip, though
+    // sorted right): the same animal can come twice (one listing with genes,
+    // one without); the storage rows show no gene values, so the first one
+    // was taken: the one with genes goes first, the pair is logged once
+    const withGenes = x => !!(x.genes && Object.keys(x.genes).length);
+    cands.sort((a, b) => (b.name.length - a.name.length) || (withGenes(b) - withGenes(a)));
+    if (cands.length > 1 && cands.some(withGenes) && cands.some(x => !withGenes(x)) && !twiceSeen.has(cands[0].name) && twiceSeen.size < 40) {
+        twiceSeen.add(cands[0].name);
+        badgeNote(`Listing twice: ${cands[0].name} (${cands.length}x, ${cands.filter(withGenes).length} with genes) - the one with genes is used`);
+    }
     // 06.12. (MrPantone: three flamingos all called "MEOW <3" showed the same
     // badge; Brielle showed 48 % next to 75/75/50/100): the listing must fit
     // the gene values the row shows (the game rounds down). Several listings
@@ -1370,6 +1387,7 @@ export function decorate(listings, pick = badgeFor) {
         // with the hover): a hovered or selected live offer briefly fails the
         // gene-value match; the row keeps its last listing while it still
         // shows that animal's name and species and the listing is still offered
+        if (l && row._bl && row._bl !== l && reusedN < 20) { reusedN++; badgeNote(`Colour chips: row reused ${row._bl.name} -> ${l.name}`); }
         if (l) row._bl = l;
         else if (row._bl) {
             const p = row._bl, o = listings.find(x => x === p || (p.id != null && x.id === p.id && x.source == p.source && x.name == p.name));
