@@ -975,9 +975,12 @@ function gameTooltip() {
 function cardOut(hv) {
     if (hv.style.display == 'none' || hv._out) return;
     hv._out = true;
-    hv.style.transition = 'opacity 80ms linear';
-    hv.style.opacity = '0';
-    setTimeout(() => { if (hv._out) hv.style.display = 'none'; }, 90);
+    // 16.12. 02:13: back into the badge (80 ms), then gone
+    const g = hv._g0;
+    hv.style.transition = 'top 80ms ease-in, height 80ms ease-in, opacity 80ms linear';
+    if (g) { hv.style.height = `${f2(hv.offsetHeight)}px`; void hv.offsetHeight; hv.style.top = g.top; hv.style.height = g.height; }
+    else hv.style.opacity = '0';
+    setTimeout(() => { if (hv._out) { hv.style.display = 'none'; hv.style.height = ''; } }, 90);
 }
 function hoverCard(hv, c, head, badge) {
     const sp = c.species;
@@ -1039,61 +1042,64 @@ function hoverCard(hv, c, head, badge) {
 // 16.12. 01:48 (MrPantone): the card grows out of the badge: its head line
 // sits where the badge's text is, it opens to the right and down (up when
 // the list has no room below), 120 ms size and fade in, 80 ms out
+// 16.12. 02:13 (MrPantone: the badge itself should open the card): the strip
+// is always the card's first line. At the start the card is just the strip,
+// lying on the real badge; then it opens: upward the strip travels up to the
+// card's top while the card grows behind it (its bottom stays on the badge's
+// bottom), downward (first rows) the strip stays and the card grows down.
+// 120 ms in, 80 ms back. Only top and height in px move (no CSS order,
+// percentages or negative margins, which the UI engine does not take).
 function placeHover(hv, badge, row, n) {
-    const br = badge.getBoundingClientRect(), h = hv.offsetHeight || 0, w = hv.offsetWidth || 0;
-    if (br.width > 0 && h > 0 && hv._row === row) {
-        const hd = hv.querySelector('.head');
-        const ox = hd ? hd.offsetLeft : 10, oy = hd ? hd.offsetTop : 6;
-        // 16.12. 01:56 (MrPantone): the hovered row stays free but for its
-        // badge: the card grows up from the badge (bottom on the badge's
-        // bottom, left on its left), over the row above; without room there
-        // down from the row's bottom edge. Its right edge stays left of the
-        // row's middle (the end of our colour column), where the game's
-        // popover appears
+    const br = badge.getBoundingClientRect();
+    const hd = hv.querySelector('.head');
+    if (hd && hv.firstChild !== hd) hv.insertBefore(hd, hv.firstChild);
+    // the card's own height, with no height set
+    const hSet = hv.style.height;
+    if (hSet) hv.style.height = '';
+    const full = hv.offsetHeight || 0;
+    if (hSet) hv.style.height = hSet;
+    if (br.width > 0 && full > 0 && hv._row === row) {
         const rr = row.getBoundingClientRect();
         const cell = row.querySelector('.MarketAnimalListItem_container.ratings'), mat = cell && prevGame(cell);
         const capR = mat ? mat.getBoundingClientRect().right + (mat._blGap ? INT_W * remPx() : 0) : rr.left + rr.width / 2;
-        const left = Math.max(4, br.left - (hd ? (hv.clientLeft || 0) + hd.offsetLeft : ox));   // strip's left = badge's left
+        const bt = hv.clientTop || 0, bl = hv.clientLeft || 0;
+        const hTop = hd ? bt + hd.offsetTop : 0;
+        const left = Math.max(4, br.left - bl - (hd ? hd.offsetLeft : 0));   // strip's left = badge's left
         const mw = `${f2(Math.max(160, capR - left))}px`;
         if (hv.style.maxWidth != mw) hv.style.maxWidth = mw;
-        // 16.12. 02:03 (MrPantone): the badge's strip lies exactly on the real
-        // badge: growing up it is the card's last line (card bottom on the
-        // badge's bottom, the lines above it), growing down its first
-        const up = br.bottom - h >= Math.max(clipTop(row), 0);
-        if (hd) {
-            if (up && hv.lastChild !== hd) hv.appendChild(hd);
-            if (!up && hv.firstChild !== hd) hv.insertBefore(hd, hv.firstChild);
-        }
-        // layout offsets after the reorder (the card's own box)
-        const bt = hv.clientTop || 0, bl = hv.clientLeft || 0;
-        const hTop = hd ? bt + hd.offsetTop : oy, hBot = hd ? hv.offsetHeight - bt - hd.offsetTop - hd.offsetHeight : oy;
-        const hh = hv.offsetHeight || h;
-        const top = up ? br.bottom + hBot - hh : br.top - hTop;
+        const up = br.bottom - full >= Math.max(clipTop(row), 0);
         const host = hv.parentNode, hr = host && host !== document.body ? host.getBoundingClientRect() : { left: 0, top: 0 };
+        const top0 = br.top - hTop - hr.top;                                 // the strip on the badge
+        const h0 = hd ? hTop + hd.offsetHeight + bt : full;
+        const top1 = (up ? br.bottom + bt - full : br.top - hTop) - hr.top;  // opened
         hv.style.left = `${f2(left - hr.left)}px`;
-        hv.style.top = `${f2(top - hr.top)}px`;
-        // 16.12. 02:12 (MrPantone: it grew from the cell's bottom, not from the
-        // badge): the origin in px (the UI engine took the % wrong) at the
-        // strip's left end, on the badge's bottom (up) or top (down) edge
-        hv.style.transformOrigin = `${f2(br.left - left)}px ${f2(up ? hh : 0)}px`;
+        hv.style.transform = 'none';
+        hv._g0 = { top: `${f2(top0)}px`, height: `${f2(h0)}px` };
         if (hv._pop) {
             hv._pop = false;
-            // it starts as large as the badge itself
-            const sx = Math.min(1, br.width / Math.max(hv.offsetWidth || w, 1)), sy = Math.min(1, br.height / Math.max(hh, 1));
+            hv.style.overflow = 'hidden';
             hv.style.transition = 'none';
-            hv.style.opacity = '0';
-            hv.style.transform = `scale(${f2(sx)}, ${f2(sy)})`;
+            hv.style.top = `${f2(top0)}px`;
+            hv.style.height = `${f2(h0)}px`;
+            hv.style.opacity = '1';
+            void hv.offsetHeight;
+            hv._animTill = Date.now() + 160;
             setTimeout(() => {
                 if (hv._row !== row || hv._out) return;
-                hv.style.transition = 'opacity 120ms ease-out, transform 120ms ease-out';
-                hv.style.opacity = '1';
-                hv.style.transform = 'scale(1, 1)';
+                hv.style.transition = 'top 120ms ease-out, height 120ms ease-out';
+                hv.style.top = `${f2(top1)}px`;
+                hv.style.height = `${f2(full)}px`;
+                setTimeout(() => { if (hv._row === row && !hv._out) { hv.style.transition = 'none'; hv.style.height = ''; } }, 140);
             }, 16);
         }
-        else if (!hv._out && hv.style.opacity != '1' && !/scale\(0/.test(hv.style.transform)) hv.style.opacity = '1';
+        else if (!hv._out && Date.now() > (hv._animTill || 0)) {
+            hv.style.top = `${f2(top1)}px`;
+            if (hv.style.height) hv.style.height = '';
+            if (hv.style.opacity != '1') hv.style.opacity = '1';
+        }
     }
     else if (hv._pop) hv.style.opacity = '0';
-    if (n < 6 && (br.width <= 0 || h <= 0 || n < 2)) setTimeout(() => { if (hv._row === row && hv.style.display != 'none') placeHover(hv, badge, row, n + 1); }, br.width <= 0 || h <= 0 ? 40 : 120);
+    if (n < 6 && (br.width <= 0 || full <= 0 || n < 2)) setTimeout(() => { if (hv._row === row && hv.style.display != 'none') placeHover(hv, badge, row, n + 1); }, br.width <= 0 || full <= 0 ? 40 : 160);
 }
 let listening = false;
 function ensureStyle() {
