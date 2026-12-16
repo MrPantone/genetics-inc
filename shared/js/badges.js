@@ -941,7 +941,7 @@ function paintColour(row, badge, on) {
         hv = document.createElement('div');
         hv.className = HOVER_CLASS + ' card';
         hv.style.cssText = 'position:absolute;z-index:40;pointer-events:none;background-color:#FFF7E8;border-radius:12px;'
-            + 'box-shadow:0px 2px 8px rgba(0,0,0,0.3);padding:6px 10px 7px 10px;display:flex;flex-direction:column;opacity:0;';
+            + 'box-shadow:0px 2px 8px rgba(0,0,0,0.3);padding:0px;display:flex;flex-direction:column;opacity:0;';
         host.appendChild(hv);
         // gone with its row (another page or screen): hidden (16.12. 01:47:
         // no longer hidden for the game's popover, which shows on every row
@@ -990,7 +990,7 @@ function hoverCard(hv, c, head, badge) {
         // 16.12. 01:53 (MrPantone: white on cream was unreadable): with the
         // badge's own fill, padding and rounding
         const fill = bs && bs.backgroundColor && !/rgba\(0, 0, 0, 0\)|transparent/.test(bs.backgroundColor) ? bs.backgroundColor : '#3D6E8C';
-        const h = el(`white-space:nowrap;margin:-8px 0px 4px -12px;font-weight:bold;align-self:flex-start;color:${bs ? bs.color : '#FFFFFF'};font-size:${bs ? bs.fontSize : '13px'};`
+        const h = el(`white-space:nowrap;margin:0px;font-weight:bold;align-self:flex-start;color:${bs ? bs.color : '#FFFFFF'};font-size:${bs ? bs.fontSize : '13px'};`
             + `background-color:${fill};padding:${bs ? bs.padding : '1px 6px'};border-radius:${bs ? bs.borderRadius : '8px'};`, head);
         h.className = 'head';
         hv.appendChild(h);
@@ -998,10 +998,16 @@ function hoverCard(hv, c, head, badge) {
         hv.style.border = `2px solid ${fill}`;
     }
     else hv.style.border = '2px solid #C9B79C';
+    // 16.12. 02:09 (MrPantone: strip and lines overlapped; the UI engine takes
+    // neither 'order' nor the negative margins): the card is [strip, body]
+    // or [body, strip] in the DOM itself; only the body has padding
+    const body = el('display:flex;flex-direction:column;padding:3px 10px 5px 10px;');
+    body.className = 'body';
+    hv.appendChild(body);
     const line = label => {
         const l = el('display:flex;flex-direction:row;flex-wrap:wrap;align-items:center;min-height:27px;margin-top:2px;');
         l.appendChild(el('width:58px;flex-shrink:0;font-size:12px;font-weight:bold;color:#8A7C6C;white-space:nowrap;', label));
-        hv.appendChild(l);
+        body.appendChild(l);
         return l;
     };
     const word = s2 => el('font-size:13px;font-weight:bold;color:#5A5048;white-space:nowrap;margin:0 12px 0 5px;', s2);
@@ -1047,7 +1053,7 @@ function placeHover(hv, badge, row, n) {
         const rr = row.getBoundingClientRect();
         const cell = row.querySelector('.MarketAnimalListItem_container.ratings'), mat = cell && prevGame(cell);
         const capR = mat ? mat.getBoundingClientRect().right + (mat._blGap ? INT_W * remPx() : 0) : rr.left + rr.width / 2;
-        const left = Math.max(4, br.left - (hd ? (hv.clientLeft || 0) + hd.offsetLeft : ox));
+        const left = Math.max(4, br.left - (hd ? (hv.clientLeft || 0) + hd.offsetLeft : ox));   // strip's left = badge's left
         const mw = `${f2(Math.max(160, capR - left))}px`;
         if (hv.style.maxWidth != mw) hv.style.maxWidth = mw;
         // 16.12. 02:03 (MrPantone): the badge's strip lies exactly on the real
@@ -1055,16 +1061,8 @@ function placeHover(hv, badge, row, n) {
         // badge's bottom, the lines above it), growing down its first
         const up = br.bottom - h >= Math.max(clipTop(row), 0);
         if (hd) {
-            const o = up ? '9' : '0';
-            // 02:04 (MrPantone): card edge = badge edge: the strip reaches over
-            // the card's padding and border to its outer left and its outer
-            // bottom (up) or top (down) edge
-            if (hd.style.order != o) {
-                hd.style.order = o;
-                hd.style.marginLeft = '-12px';
-                hd.style.marginBottom = up ? '-9px' : '4px';
-                hd.style.marginTop = up ? '4px' : '-8px';
-            }
+            if (up && hv.lastChild !== hd) hv.appendChild(hd);
+            if (!up && hv.firstChild !== hd) hv.insertBefore(hd, hv.firstChild);
         }
         // layout offsets after the reorder (the card's own box)
         const bt = hv.clientTop || 0, bl = hv.clientLeft || 0;
