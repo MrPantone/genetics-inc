@@ -54,7 +54,7 @@ import chainlearn as CL
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.10.6"
+VERSION = "1.10.7"
 # 1.10.5 (16.12., MrPantone: after quitting, the game's crash reporter keeps the
 # old PlanetZoo2.exe alive for minutes): a second game process = the new
 # game; the helper leaves the old one at once
@@ -1475,7 +1475,18 @@ def run() -> None:
                     waiting, waited_at = str(exc), time.time()
                     say(f"waiting: {exc}")
                     status(phase=f"waiting: {exc}")
-                time.sleep(NOT_READY)
+                # 1.10.7 (MrPantone 16.12.: market page open, colours 7 s
+                # later): while waiting, the offer list is looked at every
+                # second; an open market page ends the wait at once
+                end = time.time() + NOT_READY
+                while time.time() < end:
+                    time.sleep(1)
+                    try:
+                        if GENETICSINC and helper.exe_base and helper._offer_list(read):
+                            say("Marktseite offen: Warten abgebrochen")
+                            break
+                    except Exception:
+                        pass
             except Exception as exc:
                 if alive(pm):
                     say(f"error: {exc.__class__.__name__}: {exc}")
