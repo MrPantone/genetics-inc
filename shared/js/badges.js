@@ -3,7 +3,7 @@
 // "Zucht 82% - Rufus, Wolf Nord | Seller | zeigt Farbe 1" or, without a
 // partner, the gene average. Moved out of market.js 06.12.
 import { GENES, geneValue, locusValue, scoreOpts } from './genetics.js';
-import { speciesLabel, isCash, onMarketScreen, onStorageScreen, val, setVal } from './gameui.js';
+import { speciesLabel, isCash, onMarketScreen, onStorageScreen, val } from './gameui.js';
 import { fertileShare, placeOf } from './bestmatch.js';
 import { colourBadgeData, chipColour, colourWord, MORPH_ON, MORPH_OFF, takeColourChecks } from './colour.js';
 import { tx, txl } from './i18n.js';
@@ -890,16 +890,25 @@ function paintColour(row, badge, on) {
     // cut by the next row): one card for the whole list, on the page itself
     // (like the filter list), above the row or else below it
     { const old = ourChild(row, HOVER_CLASS); if (old) old.remove(); }
-    let hv = document.querySelector('body > .' + HOVER_CLASS);
+    let hv = document.querySelector('.' + HOVER_CLASS + '.card');
+    const host = screenRoot(row) || document.body;
+    if (hv && hv.parentNode !== host) { hv.remove(); hv = null; }
     if (!on || badge.style.display == 'none') { if (hv && hv._row === row) cardOut(hv); return; }
     if (!hv) {
         hv = document.createElement('div');
-        hv.className = HOVER_CLASS;
-        hv.style.cssText = 'position:absolute;z-index:60;pointer-events:none;background-color:#FFF7E8;border-radius:12px;'
+        hv.className = HOVER_CLASS + ' card';
+        hv.style.cssText = 'position:absolute;z-index:40;pointer-events:none;background-color:#FFF7E8;border-radius:12px;'
             + 'box-shadow:0px 2px 8px rgba(0,0,0,0.3);padding:6px 10px 7px 10px;display:flex;flex-direction:column;opacity:0;';
-        document.body.appendChild(hv);
-        // gone with its row (another page or screen): hidden
-        setInterval(() => { if (hv.style.display != 'none' && !(hv._row && document.body.contains(hv._row) && hv._row.getBoundingClientRect().height > 0)) hv.style.display = 'none'; }, 400);
+        host.appendChild(hv);
+        // gone with its row (another page or screen): hidden; a tooltip of
+        // the game's (16.12. 01:34, MrPantone: the card covered the game's
+        // 'not enough cash' popover) hides it while it shows
+        const t = setInterval(() => {
+            if (!hv.parentNode) { clearInterval(t); return; }
+            if (hv.style.display != 'none' && !(hv._row && document.body.contains(hv._row) && hv._row.getBoundingClientRect().height > 0)) hv.style.display = 'none';
+            const tip = gameTooltip();
+            if (tip != !!hv._tipHide) { hv._tipHide = tip; hv.style.visibility = tip ? 'hidden' : 'visible'; }
+        }, 150);
     }
     if (hv._row !== row || hv.style.display == 'none' || hv._out) hv._pop = true;
     hv._row = row;
@@ -912,6 +921,14 @@ function paintColour(row, badge, on) {
 // 16.12. 01:26 (MrPantone: let the card pop out of the young pill): it grows
 // from the pill (85 % -> 100 %, fading in, 120 ms) with a small tip pointing
 // at the pill; it fades out in 80 ms
+function screenRoot(row) {
+    for (let n = row; n && n != document.body; n = n.parentElement) if (n.classList && (n.classList.contains('AnimalMarketMarket_root') || n.classList.contains('AnimalMarketStorage_root'))) return n;
+    return null;
+}
+function gameTooltip() {
+    for (const t of document.querySelectorAll('.Tooltip_root')) { const r = t.getBoundingClientRect(); if (r.width > 0 && r.height > 0) return true; }
+    return false;
+}
 function cardOut(hv) {
     if (hv.style.display == 'none' || hv._out) return;
     hv._out = true;
@@ -931,7 +948,7 @@ function cardTip(hv, up, x) {
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="8" viewBox="0 0 14 8"><polygon points="${pts}" fill="#FFF7E8"/></svg>`;
     if (tip.dataset.k != svg) { tip.dataset.k = svg; tip.innerHTML = svg; }
     tip.style.left = `${f2(x - 7)}px`;
-    tip.style.top = up ? '100%' : '-8px';
+    tip.style.top = `${up ? f2(hv.offsetHeight) : -8}px`;
 }
 function hoverCard(hv, c) {
     const sp = c.species;
@@ -981,8 +998,9 @@ function placeHover(hv, badge, row, n) {
         const at = pr && pr.width > 0 ? pr.top : br.top;
         const above = at - h - 9 >= Math.max(clipTop(row), 0);
         const left = Math.max(4, ax - 6);
-        hv.style.left = `${f2(left)}px`;
-        hv.style.top = `${f2(above ? at - h - 9 : rr.bottom + 9)}px`;
+        const host = hv.parentNode, hr = host && host !== document.body ? host.getBoundingClientRect() : { left: 0, top: 0 };
+        hv.style.left = `${f2(left - hr.left)}px`;
+        hv.style.top = `${f2((above ? at - h - 9 : rr.bottom + 9) - hr.top)}px`;
         cardTip(hv, above, (pr && pr.width > 0 ? pr.left + Math.min(16, pr.width / 2) : ax + 8) - left);
         hv.style.transformOrigin = `${f2(ax - left + 8)}px ${above ? '100%' : '0%'}`;
         if (hv._pop) {
@@ -1020,6 +1038,35 @@ function ensureStyle() {
     document.addEventListener('mousemove', onMove, true);
     // a click selects or deselects rows: mark the badges a moment later
     document.addEventListener('click', () => { setTimeout(markSelected, 60); setTimeout(markSelected, 300); }, true);
+    setInterval(() => { try { moveGameTip(); } catch (e) { /* next time */ } }, 80);
+}
+// 16.12. 01:35 (MrPantone: the game's row popover, e.g. 'not enough cash',
+// sits in the middle of the row): in the market it is moved sideways (style
+// 'left', the root is position:relative) so its arrow points at the row's
+// price button; its content stays the game's
+let tipMoved = false;
+function moveGameTip() {
+    if (!hoverRow || !onMarketScreen()) return;
+    const price = hoverRow.querySelector('.MarketAnimalListItem_price');
+    if (!price) return;
+    const pr = price.getBoundingClientRect();
+    if (!(pr.width > 0)) return;
+    for (const t of document.querySelectorAll('.Tooltip_root')) {
+        if (!t.querySelector('.listItemTooltip')) continue;
+        const ar = t.querySelector('.TooltipArrow_root');
+        const tr = t.getBoundingClientRect();
+        if (!(tr.width > 0)) continue;
+        const ax = ar ? (r => r.left + r.width / 2)(ar.getBoundingClientRect()) : tr.left + tr.width / 2;
+        const d = pr.left + pr.width / 2 - ax;
+        if (Math.abs(d) < 1) continue;
+        // the box stays inside the window
+        const cur = parseFloat(t.style.left) || 0;
+        let next = cur + d;
+        const maxRight = (window.innerWidth || 1e9) - 8;
+        if (tr.right + d > maxRight) next -= tr.right + d - maxRight;
+        t.style.left = `${f2(next)}px`;
+        if (!tipMoved) { tipMoved = true; badgeNote('Tooltip verschoben (Tooltip_root mit listItemTooltip, an MarketAnimalListItem_price)'); }
+    }
 }
 
 // 14.12.: Coherent rejects ':checked' in selectors (threw 'Invalid CSS selector')
@@ -1264,9 +1311,13 @@ export function rowSignature() {
 // actions keep their animal. Shown (lowest switch first), carried, none,
 // unknown last; a second click reverses, a third gives the game's order
 // back (old values restored), as does a game header click or a new page.
-let sortOn = false, sortDir = 1, sortRows = '', sortSaved = [];
+// 16.12. 01:36 (log: 'Assertion failure. Is not running in Coherent Player':
+// the game's data store takes no writes from the UI): instead the game's
+// list component (ManagementListComponent, found through the rows' DOM) is
+// given our comparator: its own list-building takes it like the sort
+// function a screen can pass, so the game renders the rows in our order
+let sortOn = false, sortDir = 1, sortRows = '', sortRank = new Map(), sortN = 0, sortInst = null;
 const rowsKey = rows => rows.map(r => { const b = r.querySelector('.' + BADGE_CLASS); return b ? b.dataset.t || '' : ''; }).sort().join('|');
-const LIST_PATH = { market: ['hubAnimalsData', 'animalMarketData', 'list'], storage: ['hubAnimalsData', 'animalStorageData', 'list'] };
 function sortRankOf(l) {
     let d = null;
     try { d = colourBadgeData(l, null); } catch (e) { d = null; }
@@ -1277,9 +1328,27 @@ function sortRankOf(l) {
     if (c.carries.length) return 100 + Math.min(...c.carries);
     return 200;
 }
+function listInst() {
+    const row = document.querySelector(ROW_SELECTOR);
+    for (let n = row; n && n != document.body; n = n.parentElement) {
+        for (let c = n._component; c; c = c._parentComponent) if (typeof c.onSetListItems == 'function' && c._col) return c;
+    }
+    return null;
+}
+function sortCmp(a, b) {
+    const r = ctx => { const v = sortRank.get(String(ctx[ctx.length - 1])); return v == undefined ? 250 : v; };
+    return r(a) - r(b);
+}
+function sortHook(inst) {
+    if (inst._blOrig) return;
+    inst._blOrig = inst.onSetListItems;
+    inst.onSetListItems = f => inst._blOrig(f || (sortOn && sortInst === inst ? sortCmp : undefined));
+}
 function sortOff(why) {
-    for (const [ctx, old] of sortSaved) try { setVal(ctx, 'sortField', old); } catch (e) { /* the list is gone */ }
-    sortSaved = [];
+    const inst = sortInst;
+    sortInst = null;
+    sortRank = new Map();
+    if (inst && inst._blOrig) try { inst._blOrig(undefined); } catch (e) { /* the list is gone */ }
     if (sortOn && why) badgeNote(`Colour sort: off (${why})`);
     sortOn = false;
     sortDir = 1;
@@ -1306,20 +1375,21 @@ function sortSet() {
     const src = onStorageScreen() ? 'storage' : (onMarketScreen() ? 'market' : '');
     const ls = src && lastDecorate ? lastDecorate[0].filter(l => l.source == src && l.key) : [];
     if (ls.length < 2) return 'no animals';
-    const path = LIST_PATH[src];
-    const items = ls.map(l => { const ctx = path.concat(l.key); return { ctx, old: val(ctx, 'sortField'), r: sortRankOf(l) }; });
-    if (items.every(x => x.old === undefined)) return 'the list has no sortField';
-    if (!sortSaved.length) sortSaved = items.map(x => [x.ctx, x.old]);
-    const num = typeof items[0].old == 'number';
-    const byOld = items.map((x, i) => [x, i]).sort((p, q) => (p[0].old < q[0].old ? -1 : (p[0].old > q[0].old ? 1 : p[1] - q[1])));
-    byOld.forEach(([x], i) => {
-        const r = x.r >= 300 ? 300 : (sortDir > 0 ? x.r : 299 - x.r);
-        const v = r * 10000 + i;
-        setVal(x.ctx, 'sortField', num ? v : String(v).padStart(8, '0'));
-    });
-    const known = items.filter(x => x.r < 300).length;
-    const back = items.filter(x => val(x.ctx, 'sortField') !== x.old).length;
-    badgeNote(`Colour sort: ${src}, ${items.length} animals (${known} with known colour genes), ${sortDir > 0 ? 'up' : 'down'}; sortField was ${typeof items[0].old} e.g. ${JSON.stringify(items[0].old)}, ${back} values changed`);
+    const inst = listInst();
+    if (!inst) return 'the game list component was not found';
+    sortHook(inst);
+    sortRank = new Map();
+    let known = 0;
+    for (const l of ls) {
+        const r = sortRankOf(l);
+        if (r < 300) known++;
+        sortRank.set(String(l.key), r >= 300 ? 300 : (sortDir > 0 ? r : 299 - r));
+    }
+    sortN = ls.length;
+    sortInst = inst;
+    sortOn = true;
+    inst._blOrig(sortCmp);
+    badgeNote(`Colour sort: ${src}, ${ls.length} animals (${known} with known colour genes), ${sortDir > 0 ? 'up' : 'down'} (${Date.now() % 100000})`);
     return '';
 }
 // 16.12. 01:10: an error in the click (the game's data store refusing the
@@ -1411,13 +1481,19 @@ function colHeader(lh) {
     const g = row0 ? gapGeo(row0) : null;
     const x = g ? g.x : mr.right, w = g ? g.w : INT_W * remPx();
     const set = (k, v) => { if (h.style[k] != v) h.style[k] = v; };
-    set('left', `${f2(x - rr.left - (ref.clientLeft || 0))}px`);
+    set('left', `${f2(x - rr.left - (ref.clientLeft || 0) + (h._dx || 0))}px`);
     set('top', `${f2(mr.top - rr.top - (ref.clientTop || 0))}px`);
     set('width', `${f2(w)}px`);
     const memo = `${Math.round(x)}/${Math.round(w)}`;
     if (g && memo != headMemo && !labelWait) {
         headMemo = memo;
-        setTimeout(() => { const hr = h.getBoundingClientRect(); badgeNote(`Colour header: header x/w ${Math.round(hr.left)}/${Math.round(hr.width)} vs row x/w ${Math.round(g.x)}/${Math.round(g.w)}`); }, 0);
+        // 16.12. 01:34 (log: the header sat 8 px right of the row's gap): the
+        // measured offset is taken back once
+        setTimeout(() => {
+            const hr = h.getBoundingClientRect(), d = g.x - hr.left;
+            if (Math.abs(d) > 0.5 && Math.abs(d) < 40 && !h._dxDone) { h._dxDone = true; h._dx = (h._dx || 0) + d; h.style.left = `${f2(parseFloat(h.style.left) + d)}px`; headMemo = ''; }
+            badgeNote(`Colour header: header x/w ${Math.round(hr.left)}/${Math.round(hr.width)} vs row x/w ${Math.round(g.x)}/${Math.round(g.w)}${h._dx ? `, corrected by ${Math.round(h._dx)} px` : ''}`);
+        }, 0);
     }
     set('height', `${f2(mr.height)}px`);
     set('opacity', labelWait ? '0' : '1');
@@ -1483,7 +1559,7 @@ function sortKeep() {
     }
     if (!onStorageScreen()) { sortOff('left the list'); return; }
     const n = lastDecorate ? lastDecorate[0].filter(l => l.source == 'storage' && l.key).length : 0;
-    if (n != sortSaved.length) { const d = sortDir; sortOff(''); sortDir = d; if (!sortSet()) { sortOn = true; sortButtonState(); } }
+    if (n != sortN) sortSet();
 }
 
 // ---- 16.12. 00:25 (MrPantone: "you cannot search yet"): a funnel right of the
