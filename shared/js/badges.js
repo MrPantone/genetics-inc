@@ -566,8 +566,13 @@ function paintColumn(row, geo, sp, cols, young) {
     if (box.dataset.k != key) {
         box.dataset.k = key;
         box.textContent = '';
-        box.style.width = `${f2(fig.w)}px`;
-        box.style.height = `${f2(fig.h)}px`;
+        // 16.12. 13:35 (MrPantone: no align value to just say 'center', like a
+        // table cell?): the box is the column's cell (header's x and width,
+        // the row's height) and centres the figure itself (flex), no own
+        // arithmetic for the chips' place
+        const figBox = document.createElement('div');
+        figBox.style.cssText = `position:relative;flex-shrink:0;margin:0px;width:${f2(fig.w)}px;height:${f2(fig.h)}px;`;
+        box.appendChild(figBox);
         // 16.12. 00:35 (MrPantone): the lower the switch, the higher on top;
         // 00:45: the lowest shown switch in front of all, then the other
         // shown ones, then the carried ones (the list's order), each keeping
@@ -577,7 +582,7 @@ function paintColumn(row, geo, sp, cols, young) {
             ch.style.position = 'absolute';
             ch.style.left = `${f2(fig.at[i][0])}px`;
             ch.style.top = `${f2(fig.at[i][1])}px`;
-            box.appendChild(ch);
+            box.firstChild.appendChild(ch);
         });
     }
     const d = fig.h;
@@ -601,38 +606,32 @@ function paintColumn(row, geo, sp, cols, young) {
     // column): the market rows have no gap of their own, the chips were
     // centred in the whole free space; now always under our header
     const hc = headCol(ref);
-    const left = hc ? `${f2(hc.x + Math.max(0, (hc.w - fig.w) / 2))}px` : at ? `${f2(at.x - padL(ref) + cellEnd(mat0) + colGap + Math.max(0, (INT_W * remPx() - colGap - fig.w) / 2))}px`
+    if (hc) {
+        // the cell: the column's x and width, the row's full height; the figure in its middle
+        const cs = `position:absolute;z-index:4;pointer-events:none;margin:0px;display:flex;flex-direction:row;justify-content:center;align-items:center;left:${f2(hc.x)}px;width:${f2(hc.w)}px;top:${f2(y0Of(li, ref))}px;height:${f2(li.offsetHeight)}px;`;
+        if (box._cs != cs) { box._cs = cs; box.style.cssText = cs; }
+        badgeNote(`Colour cell: overlay cell ${Math.round(hc.w)} px wide, chips centred by flex`);
+        return;
+    }
+    box._cs = '';
+    if (box.style.display != 'block') { box.style.display = 'block'; box.style.width = `${f2(fig.w)}px`; box.style.height = `${f2(fig.h)}px`; }
+    const left = at ? `${f2(at.x - padL(ref) + cellEnd(mat0) + colGap + Math.max(0, (INT_W * remPx() - colGap - fig.w) / 2))}px`
         : `${f2(span.x + Math.max(0, (span.w - fig.w) / 2) - rr.left - (ref.clientLeft || 0))}px`;
-    // 16.12. 00:26 (MrPantone: after scrolling the first row's chip sat above
-    // its row): the row's place from the layout offsets (not cut by the
-    // list's scroll edge), the screen rect only as a fallback
     let y = 0, e = li;
     while (e && e !== ref) { y += e.offsetTop; e = e.offsetParent; }
     const mid = e === ref ? y + li.offsetHeight / 2 : lr.top + lr.height / 2 - rr.top - (ref.clientTop || 0);
     const top = `${f2(mid - d / 2)}px`;
     if (box.style.margin != '0px') box.style.margin = '0px';
-    const lx = hc && chipDx ? `${f2(parseFloat(left) - chipDx)}px` : left;
-    if (box.style.left != lx) box.style.left = lx;
+    if (box.style.left != left) box.style.left = left;
     if (box.style.top != top) box.style.top = top;
-    // 16.12. 13:00 (MrPantone's video: chips jumping wildly): measuring right
-    // after placing read the old place (the engine lays out later) and the
-    // correction swung back and forth; now one measurement, half a second
-    // after the first placement, gives one shift for all rows, kept
-    if (hc && !chipDxAt) {
-        chipDxAt = 1;
-        setTimeout(() => {
-            const h = document.querySelector('.' + SORT_CLASS + '.head');
-            if (!box.parentNode || !h) { chipDxAt = 0; return; }
-            const br = box.getBoundingClientRect(), hr = h.getBoundingClientRect(), r0 = box.offsetParent;
-            if (!(br.width > 0) || !r0 || !r0.offsetWidth || r0.querySelector('.hover, .hovered, .focused') || /\b(hover|focused|down)\b/.test(String(r0.className))) { chipDxAt = 0; return; }
-            const k = r0.offsetWidth / (r0.getBoundingClientRect().width || r0.offsetWidth);
-            const dx = ((br.left + br.width / 2) - (hr.left + hr.width / 2)) * k;
-            if (Math.abs(dx) > 1 && Math.abs(dx) < 60) chipDx += dx;
-            badgeNote(`Chip x: centre ${Math.round(br.left + br.width / 2)} vs header ${Math.round(hr.left + hr.width / 2)}, all chips moved by ${Math.round(-chipDx)} px`);
-        }, 500);
-    }
 }
-let chipDx = 0, chipDxAt = 0;
+// the top of an element inside an ancestor (0 when it is the ancestor)
+function y0Of(el, anc) {
+    let y = 0, e = el;
+    while (e && e !== anc) { y += e.offsetTop; e = e.offsetParent; }
+    return e === anc ? y : 0;
+}
+
 // ---- 15.12. the animal's own chips (colourStyle 'chips'): ~1.05rem, dark
 // 1 px outline for every colour; shows = filled, carries = donut with a
 // light core
