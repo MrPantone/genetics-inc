@@ -705,20 +705,26 @@ function ownChip(d, col, shown, n, hid = false) {
     const o = document.createElement('div');
     o.style.cssText = `position:relative;flex-shrink:0;width:${f2(d)}px;height:${f2(d)}px;`;
     o.innerHTML = chipSvg(col, shown, hid);
+    // 16.12. 02:05 (MrPantone: the hidden '6' unreadable): the strike is
+    // thin (~1.5 px at 24 px), in a contrast tone and BELOW the number;
+    // the number gets a halo in the opposite tone
+    const L = lumOf(col);
+    if (shown && hid && n > 0) {
+        const x = document.createElement('div');
+        x.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(d)}px;height:${f2(d)}px;`;
+        x.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${f2(d)}" height="${f2(d)}" viewBox="0 0 40 40"><line x1="9" y1="31" x2="31" y2="9" stroke="${L < 0.45 ? '#F4F1EA' : '#2B2B2B'}" stroke-opacity="0.75" stroke-width="2.5" stroke-linecap="round"/></svg>`;
+        o.appendChild(x);
+    }
     const t = document.createElement('div');
     t.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(d)}px;height:${f2(d)}px;display:flex;align-items:center;justify-content:center;`;
     const fill = shown ? col : CHIP_BG;
     chipNumber(t, n, fill, d * (shown ? 0.58 : 0.5), 0);
     if (!shown && t.lastChild) t.lastChild.style.color = '#4A4038';
-    o.appendChild(t);
-    // 16.12. 00:16 (MrPantone): a hidden colour's number struck through with a
-    // diagonal line in the chip's own colour
-    if (shown && hid && n > 0) {
-        const x = document.createElement('div');
-        x.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(d)}px;height:${f2(d)}px;`;
-        x.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="${f2(d)}" height="${f2(d)}" viewBox="0 0 40 40"><line x1="11" y1="29" x2="29" y2="11" stroke="${col}" stroke-width="3.4" stroke-linecap="round"/></svg>`;
-        o.appendChild(x);
+    if (shown && hid && t.lastChild) {
+        const hc = lumOf(fill) > 0.55 ? '#F4F1EA' : '#2B2B2B', h = f2(Math.max(1, d / 16));
+        t.lastChild.style.textShadow = `${h}px 0 0 ${hc}, -${h}px 0 0 ${hc}, 0 ${h}px 0 ${hc}, 0 -${h}px 0 ${hc}`;
     }
+    o.appendChild(t);
     return o;
 }
 // the breeding badge: its text, and (16.12. 01:14, MrPantone's pick B) behind
@@ -1006,7 +1012,7 @@ function hoverCard(hv, c, head, badge) {
         for (const [col, shown, n, hid] of cl) {
             l.appendChild(ownChip(24, col, shown, n, !!hid));
             const w = colourWord(sp, n, n == x.shows.slice().sort((p, q) => p - q)[0] || !n ? x.vis : '');
-            l.appendChild(word(!shown ? `${tx('trägt')} ${w}` : (hid ? `${w} ${tx('verdeckt')}` : w)));
+            l.appendChild(word(!shown ? `${tx('trägt')} ${w}` : (hid ? `${w} (${tx('verdeckt')})` : w)));
         }
     };
     side(line(tx('Tier')), c.me);
