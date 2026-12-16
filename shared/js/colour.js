@@ -485,6 +485,27 @@ function sideOf(x) {
     }
     return { shows: c.shows, carries: c.carries, unknown: false, vis };
 }
+// 16.12. 01:24 (MrPantone's Iyapo AA x Olaniyi Aa: half the young carry 1,
+// they were shown as 'no colour'): the young that show nothing but carry a
+// switch, by their lowest carried switch, with their share
+export function youngCarries(me, pa) {
+    const pass = (c, n) => (c.shows.includes(n) ? 1 : (c.carries.includes(n) ? 0.5 : 0));
+    const AA = [], Aa = [], aa = [];
+    for (let n = 1; n <= 6; n++) {
+        const a = pass(me, n), b = pass(pa, n);
+        AA[n] = a * b; Aa[n] = a * (1 - b) + (1 - a) * b; aa[n] = (1 - a) * (1 - b);
+    }
+    const out = [];
+    let q = 1;
+    for (let n = 1; n <= 6; n++) {
+        let rest = 1;
+        for (let m = n + 1; m <= 6; m++) rest *= 1 - AA[m];
+        const p = q * Aa[n] * rest;
+        if (p > 0.004) out.push({ col: n, pct: Math.max(1, Math.round(p * 100)), carry: true });
+        q *= aa[n];
+    }
+    return out;
+}
 // 14.12. (MrPantone, colour display variant B): every colour the young can
 // show, with its share. Per switch a parent passes A with 1 (shows), 1/2
 // (carries) or 0; the young shows the lowest switch where it got AA, so a
@@ -505,13 +526,14 @@ export function colourBadgeData(l, m) {
     const me = sideOf(l), pa = m ? sideOf(m) : null;
     if (!me) return null;
     const young = pa && !me.unknown && !pa.unknown ? youngShares(me, pa) : null;
+    const youngCarry = young ? youngCarries(me, pa) : null;
     const has = x => x && (x.shows.length || x.carries.length || x.vis);
     const some = young && young.length;
     if (!has(me) && !has(pa) && !some) return null;
     // 06.12. (MrPantone): this animal has no colour and the young get none:
     // no colour badge at all (the partner's colours alone say nothing here)
     if (!me.unknown && !has(me) && !some) return null;
-    return { me, partner: pa, young, species: l.species };
+    return { me, partner: pa, young, youngCarry, species: l.species };
 }
 
 // 14.12. (MrPantone, colour display variant B): a short colour word for the

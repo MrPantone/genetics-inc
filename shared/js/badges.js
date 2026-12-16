@@ -643,8 +643,15 @@ function mixTo(a, b, t) {
     const p = h(a), q = h(b);
     return '#' + p.map((v, i) => Math.round(v + (q[i] - v) * t).toString(16).padStart(2, '0')).join('');
 }
+// 16.12. 01:24 (MrPantone's warthogs: a light carrier chip looked like a shown
+// one): a carrier is a cream disc with a thick ring in the colour
 function chipSvg(col, shown, hid) {
-    if (!shown) col = mixTo(col, CHIP_BG, 0.25);
+    if (!shown) {
+        const rim = lumOf(col) > 0.7 ? '<circle cx="20" cy="20" r="18.6" fill="none" stroke="#8A8580" stroke-width="1.2"/><circle cx="20" cy="20" r="12.6" fill="none" stroke="#8A8580" stroke-width="1"/>' : '';
+        return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="100%" height="100%">'
+            + `<circle cx="20" cy="20" r="18.3" fill="${CHIP_BG}"/><circle cx="20" cy="20" r="15.6" fill="none" stroke="${col}" stroke-width="5.4"/>` + rim
+            + '<ellipse cx="14" cy="12.5" rx="7.5" ry="4.6" fill="#FFFFFF" fill-opacity="0.25" transform="rotate(-32 14 12.5)"/></svg>';
+    }
     const L = lumOf(col);
     const dash = shown && hid ? `<circle cx="20" cy="20" r="17.3" fill="none" stroke="${L < 0.35 ? '#F4F1EA' : '#2B2B2B'}" stroke-dasharray="18 9.2" stroke-width="2.6"/>` : '';
     const fine = L > 0.7 && !dash ? '<circle cx="20" cy="20" r="17.7" fill="none" stroke="#8A8580" stroke-width="1.2"/>' : '';
@@ -665,9 +672,9 @@ function ownChip(d, col, shown, n, hid = false) {
     o.innerHTML = chipSvg(col, shown, hid);
     const t = document.createElement('div');
     t.style.cssText = `position:absolute;left:0px;top:0px;width:${f2(d)}px;height:${f2(d)}px;display:flex;align-items:center;justify-content:center;`;
-    const fill = shown ? col : mixTo(col, CHIP_BG, 0.25);
-    chipNumber(t, n, fill, d * 0.58, 0);
-    if (!shown && t.lastChild) t.lastChild.style.color = mixTo(lumOf(fill) > 0.55 ? '#2B2B2B' : '#FFFFFF', fill, 0.4);
+    const fill = shown ? col : CHIP_BG;
+    chipNumber(t, n, fill, d * (shown ? 0.58 : 0.5), 0);
+    if (!shown && t.lastChild) t.lastChild.style.color = '#4A4038';
     o.appendChild(t);
     // 16.12. 00:16 (MrPantone): a hidden colour's number struck through with a
     // diagonal line in the chip's own colour
@@ -689,10 +696,11 @@ const PILL_CLASS = 'BL_youngPill';
 function youngEntries(c) {
     if (!c || !c.partner) return [];
     if (!c.young) return c.me && !c.me.unknown && c.partner.unknown ? [['?']] : [];
-    if (!c.young.length) return [];
     const ys = c.young.slice().sort((p, q) => p.col - q.col);
-    const none = Math.max(0, 100 - ys.reduce((t, y) => t + y.pct, 0));
-    const all = ys.map(y => ['c', y.col, y.pct]).concat(none > 0 ? [['-', 0, none]] : []);
+    const ks = (c.youngCarry || []).slice().sort((p, q) => p.col - q.col);
+    if (!ys.length && !ks.length) return [];
+    const none = Math.max(0, 100 - ys.concat(ks).reduce((t, y) => t + y.pct, 0));
+    const all = ys.map(y => ['c', y.col, y.pct]).concat(ks.map(y => ['k', y.col, y.pct]), none > 0 ? [['-', 0, none]] : []);
     if (all.length <= 3) return all;
     const top = all.slice().sort((p, q) => q[2] - p[2]).slice(0, 3);
     return all.filter(e => top.includes(e)).concat([['+', all.length - 3]]);
@@ -713,7 +721,7 @@ function youngPill(c) {
         + 'box-shadow:0px 1px 3px rgba(0,0,0,0.28);display:flex;flex-direction:row;align-items:center;white-space:nowrap;color:#5A5048;font-size:11px;font-weight:bold;';
     const txt = s2 => { const d = document.createElement('div'); d.style.cssText = 'margin:0 5px 0 2px;white-space:nowrap;'; d.textContent = s2; return d; };
     for (const e of es) {
-        if (e[0] == 'c') { pill.appendChild(ownChip(16, chipColour(c.species, e[1], '')[0], true, e[1])); pill.appendChild(txt(`${e[2]} %`)); }
+        if (e[0] == 'c' || e[0] == 'k') { pill.appendChild(ownChip(16, chipColour(c.species, e[1], '')[0], e[0] == 'c', e[1])); pill.appendChild(txt(`${e[2]} %`)); }
         else if (e[0] == '-') { pill.appendChild(pillChip(13, '–', '#FBF3E4', '#C9B79C', '#8A7C6C')); pill.appendChild(txt(`${e[2]} %`)); }
         else if (e[0] == '?') pill.appendChild(pillChip(13, '?', '#D9D2C7', '#A59C90', '#5A5048'));
         else pill.appendChild(txt(`+${e[1]}`));
@@ -878,16 +886,23 @@ function paintColour(row, badge, on) {
     // the row (below the badge line for a row at the list's top edge): a title
     // 'animal × partner' and the lines Tier / Partner / Junge, chips with
     // names, the young with their shares; behind the young pill, never on it
-    let hv = ourChild(row, HOVER_CLASS);
-    if (!on || badge.style.display == 'none') { if (hv) hv.style.display = 'none'; return; }
+    // 16.12. 01:23 (MrPantone's screenshots: the card of a row near the top was
+    // cut by the next row): one card for the whole list, on the page itself
+    // (like the filter list), above the row or else below it
+    { const old = ourChild(row, HOVER_CLASS); if (old) old.remove(); }
+    let hv = document.querySelector('body > .' + HOVER_CLASS);
+    if (!on || badge.style.display == 'none') { if (hv && hv._row === row) hv.style.display = 'none'; return; }
     if (!hv) {
         hv = document.createElement('div');
         hv.className = HOVER_CLASS;
-        hv.style.cssText = 'position:absolute;z-index:30;pointer-events:none;background-color:#FFF7E8;border-radius:12px;'
+        hv.style.cssText = 'position:absolute;z-index:60;pointer-events:none;background-color:#FFF7E8;border-radius:12px;'
             + 'box-shadow:0px 2px 8px rgba(0,0,0,0.3);padding:6px 10px 7px 10px;display:flex;flex-direction:column;opacity:0;';
-        row.appendChild(hv);
+        document.body.appendChild(hv);
+        // gone with its row (another page or screen): hidden
+        setInterval(() => { if (hv.style.display != 'none' && !(hv._row && document.body.contains(hv._row) && hv._row.getBoundingClientRect().height > 0)) hv.style.display = 'none'; }, 400);
     }
-    const key = JSON.stringify([c.me, c.partner, c.young, c.partnerName, c.animalName]);
+    hv._row = row;
+    const key = JSON.stringify([c.me, c.partner, c.young, c.youngCarry, c.partnerName, c.animalName]);
     if (hv.dataset.k != key) { hv.dataset.k = key; hoverCard(hv, c); }
     hv.style.display = 'flex';
     placeHover(hv, badge, row, 0);
@@ -920,33 +935,27 @@ function hoverCard(hv, c) {
     side(line(tx('Partner')), c.partner);
     const yl = line(tx('Junge'));
     if (!c.young) { yl.appendChild(pillChip(16, '?', '#D9D2C7', '#A59C90', '#5A5048')); return; }
-    const ys = c.young.slice().sort((p, q) => p.col - q.col);
-    const none = Math.max(0, 100 - ys.reduce((t, y) => t + y.pct, 0));
+    const ys = c.young.slice().sort((p, q) => p.col - q.col), ks = (c.youngCarry || []).slice().sort((p, q) => p.col - q.col);
+    const none = Math.max(0, 100 - ys.concat(ks).reduce((t, y) => t + y.pct, 0));
     for (const y of ys) { yl.appendChild(ownChip(18, chipColour(sp, y.col, '')[0], true, y.col)); yl.appendChild(word(`${y.pct} % ${colourWord(sp, y.col)}`)); }
-    if (none > 0) { yl.appendChild(pillChip(16, '–', '#FBF3E4', '#C9B79C', '#8A7C6C')); yl.appendChild(word(ys.length ? `${none} %` : tx('ohne Farbe'))); }
+    for (const y of ks) { yl.appendChild(ownChip(18, chipColour(sp, y.col, '')[0], false, y.col)); yl.appendChild(word(`${y.pct} % ${tx('trägt')} ${colourWord(sp, y.col)}`)); }
+    if (none > 0) { yl.appendChild(pillChip(16, '–', '#FBF3E4', '#C9B79C', '#8A7C6C')); yl.appendChild(word(ys.length || ks.length ? `${none} %` : tx('ohne Farbe'))); }
 }
 // 06.12. (MrPantone: on a new page the colour badge first lay over the
 // breeding badge): right after a text change the breeding badge has no width
 // yet; stay invisible until it has. The card sits above the row, left at the
 // badge; a row at the list's clipped top edge gets it beside the young pill
 function placeHover(hv, badge, row, n) {
-    const w = badge.offsetWidth || 0, h = hv.offsetHeight || 0;
-    if (w > 0 && h > 0) {
-        const bl = badge.offsetLeft || 86, bt = badge.offsetTop || 0;
+    const br = badge.getBoundingClientRect(), h = hv.offsetHeight || 0;
+    if (br.width > 0 && h > 0 && hv._row === row) {
         const rr = row.getBoundingClientRect();
-        if (rr.top - h - 6 >= clipTop(row)) {
-            hv.style.left = `${bl}px`;
-            hv.style.top = `${f2(bt - h - 4)}px`;
-        }
-        else {
-            const pill = badge.querySelector('.' + PILL_CLASS), pw = pill ? (pill.offsetWidth || 0) + 6 : 0;
-            hv.style.left = `${f2(bl + w + pw + 8)}px`;
-            hv.style.top = `${f2(bt)}px`;
-        }
+        const above = br.top - h - 4 >= Math.max(clipTop(row), 0);
+        hv.style.left = `${f2(br.left)}px`;
+        hv.style.top = `${f2(above ? br.top - h - 4 : rr.bottom + 4)}px`;
         hv.style.opacity = '1';
     }
     else hv.style.opacity = '0';
-    if (n < 6 && (w <= 0 || h <= 0 || n < 2)) setTimeout(() => { if (hv.parentElement && hv.style.display != 'none') placeHover(hv, badge, row, n + 1); }, w <= 0 || h <= 0 ? 40 : 120);
+    if (n < 6 && (br.width <= 0 || h <= 0 || n < 2)) setTimeout(() => { if (hv._row === row && hv.style.display != 'none') placeHover(hv, badge, row, n + 1); }, br.width <= 0 || h <= 0 ? 40 : 120);
 }
 let listening = false;
 function ensureStyle() {
