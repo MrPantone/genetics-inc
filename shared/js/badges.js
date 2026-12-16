@@ -1072,10 +1072,14 @@ function placeHover(hv, badge, row, n) {
         const host = hv.parentNode, hr = host && host !== document.body ? host.getBoundingClientRect() : { left: 0, top: 0 };
         hv.style.left = `${f2(left - hr.left)}px`;
         hv.style.top = `${f2(top - hr.top)}px`;
-        hv.style.transformOrigin = `${f2(br.left - left)}px ${up ? '100%' : '0%'}`;
+        // 16.12. 02:12 (MrPantone: it grew from the cell's bottom, not from the
+        // badge): the origin in px (the UI engine took the % wrong) at the
+        // strip's left end, on the badge's bottom (up) or top (down) edge
+        hv.style.transformOrigin = `${f2(br.left - left)}px ${f2(up ? hh : 0)}px`;
         if (hv._pop) {
             hv._pop = false;
-            const sx = Math.min(1, (br.width + 2 * ox) / Math.max(w, 1)), sy = Math.min(1, (br.height + 2 * oy) / Math.max(h, 1));
+            // it starts as large as the badge itself
+            const sx = Math.min(1, br.width / Math.max(hv.offsetWidth || w, 1)), sy = Math.min(1, br.height / Math.max(hh, 1));
             hv.style.transition = 'none';
             hv.style.opacity = '0';
             hv.style.transform = `scale(${f2(sx)}, ${f2(sy)})`;
