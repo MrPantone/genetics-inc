@@ -413,9 +413,18 @@ export function mountPanel(opts) {
     place();
     window.addEventListener('resize', () => requestAnimationFrame(place));
     const shown = opts.shown || (() => true);
+    let wasOn = null;
     setInterval(() => {
         const on = shown();
+        // 16.12. 14:20 (MrPantone: the logo was gone in the trade hub): a
+        // button taken out of the page is put back; shown/hidden logged
+        if (!btn.parentNode || btn.parentNode !== document.body) { document.body.appendChild(btn); document.body.appendChild(panel); log('GI button: put back (it was out of the page)'); }
         btn.style.display = on ? 'flex' : 'none';
+        if (on !== wasOn) {
+            wasOn = on;
+            const r = btn.getBoundingClientRect(), root = document.querySelector('.AnimalMarketModule_root');
+            log(`GI button: ${on ? 'shown' : 'hidden'} (market root ${root ? root.offsetWidth : 'none'}, at ${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}px, window ${window.innerWidth})`);
+        }
         if (!on && open) {
             open = false;
             render();
