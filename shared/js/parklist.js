@@ -84,6 +84,10 @@ export function markParkList(mine, colourOf = colourOfListing) {
         const c0 = m ? colourOf(m) : null;
         const c = c0 ? realOnly(c0, m.species) : null;
         let tag = [...row.children].find(x => x.classList && x.classList.contains(PARK_MARK));
+        // 17.12. (MrPantone: the renamed animal's chip came back after ~15 s):
+        // a row whose name the scan does not know yet keeps the chips it had
+        // (for up to a minute), until the new name is scanned
+        if (!m && !cands.length && tag && Date.now() - Number(tag.dataset.at || 0) < 60000) return;
         if (!c || (!c.shows.length && !c.carries.length)) {
             if (tag) tag.remove();
             return;
@@ -115,6 +119,7 @@ export function markParkList(mine, colourOf = colourOfListing) {
             tag.appendChild(figBox);
             tag.dataset.w = String(fig.w);
         }
+        tag.dataset.at = String(Date.now());
         // right end of the name column = just left of the species cell; the
         // box is the row's height and centres the figure itself (flex)
         try {

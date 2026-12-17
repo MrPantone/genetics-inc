@@ -47,6 +47,8 @@ Core.oFEUI = nil
 Core.sFEState = "not seen"
 -- park scans: every nScanEvery seconds (real time) while the park is live
 Core.nScanEvery = 20
+-- 17.12.: seconds the park must run before the first scan (world changes)
+PARK_CALM = 10
 Core.nLastScan = nil
 Core.sTickState = "no park tick yet"
 
@@ -325,12 +327,18 @@ Core._PatchDarwinWorld = function(self, DarwinWorld)
 		if Logic and Logic.SetParkLive then
 			pcall(Logic.SetParkLive, Logic, bLive)
 		end
+		-- 17.12. (MrPantone: the game crashed three times opening the
+		-- market, PlanetZoo2.exe+25cf46f): no park scan in the world change;
+		-- leaving the park stops it at once, back in the park the first scan
+		-- waits PARK_CALM seconds
 		if bLive then
-			self.nLastScan = nil
+			self.nLastScan = now() - self.nScanEvery + PARK_CALM
+		else
+			self.nAdvanceSince = nil
 		end
 		if bLive ~= self.bLiveLogged then
 			self.bLiveLogged = bLive
-			self:Log(bLive and "Park opened" or "Park closed")
+			self:Log(bLive and ("Park opened (first scan in " .. PARK_CALM .. " s)") or "Park closed: park scan stopped (world change)")
 		end
 	end
 	local function wrap(sName, bLive)
@@ -364,8 +372,15 @@ Core._PatchDarwinWorld = function(self, DarwinWorld)
 				-- list): back from the trade hub the world advances again
 				-- without a new OnActivate, so it stayed "closed" and was
 				-- never scanned; a world that advances is live
+				-- 17.12.: only after PARK_CALM seconds of advancing (not the
+				-- last frames of a park being taken down)
 				if not self.bLiveLogged then
-					setLive(true)
+					local n = now()
+					if self.nAdvanceSince == nil then
+						self.nAdvanceSince = n
+					elseif n - self.nAdvanceSince >= PARK_CALM then
+						setLive(true)
+					end
 				end
 				pcall(self._Tick, self)
 				return table.unpack(tRes, 1, tRes.n)
@@ -940,8 +955,8 @@ Core._OnPageReady = function(self, oUI, sWhere)
 	listen(oUI, "GeneticsInc_UI_Mine", 1, function(nWhy)
 		-- 16.12. (a renamed animal): 2 = the page saw a name the scan does
 		-- not know: the next world advance scans again
-		if tonumber(nWhy) == 2 then
-			self.nLastScan = nil
+		if tonumber(nWhy) == 2 and self.bLiveLogged and self.nLastScan ~= nil and now() - self.nLastScan > 5 then
+			self.nLastScan = now() - self.nScanEvery   -- next advance; never in a world change
 		end
 		local Logic = logic()
 		local bM, sText = pcall(function() return Logic and Logic:MineText() or "" end)
