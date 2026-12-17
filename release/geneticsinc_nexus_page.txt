@@ -2,14 +2,14 @@
 Genetics Inc. - DNA Testing Lab for Colour Genes and Breeding Partners
 
 === VERSION ===
-0.2.0  (optional file: Genetics Inc. Helper 1.8.6)
+0.3.0  (optional file: Genetics Inc. Helper 1.11.0)
 
 === BRIEF OVERVIEW (Nexus "summary", max 350 characters) ===
 Genetics Inc. is your zoo's DNA testing lab. Test animals in your park, your storage and the Animal Market for colour genes and see which ones carry a colour morph hidden. Every market offer also gets a breeding score with the best partner in your zoo. Read-only: it never buys, sells or moves anything.
 
 === FILES ===
-Main file:     GeneticsInc-0.2.0.zip          "Genetics Inc."  (the mod)
-Optional file: GeneticsInc-Helper-1.8.6.zip   "Genetics Inc. Helper (colour carriers, Windows)"
+Main file:     GeneticsInc-0.3.0.zip          "Genetics Inc."  (the mod)
+Optional file: GeneticsInc-Helper-1.11.0.zip  "Genetics Inc. Helper (colour carriers, Windows)"
 
 === FILE DESCRIPTION: optional file "Genetics Inc. Helper" ===
 The DNA test for Genetics Inc.: a small Windows app that reads the hidden colour genes from game memory while you play, so the badges show colour carriers. Read-only, offline, starts with Windows. Needs the Genetics Inc. mod. Install: run the exe and press Install.
@@ -30,19 +30,21 @@ The game shows you an animal's colour only when it is visible. Which animals [b]
 
 [b]Genetics Inc.[/b] is the DNA testing lab for your zoo. It tests your [b]park animals[/b], your [b]storage[/b] and the offers in the [b]Animal Market[/b] for their colour genes, and it puts a small lab result on every market and storage animal:
 
-[code]Breeding 82% - Dahiru, Aquarium 2   (2)(6) x (2)(6) -> (2) 25 %[/code]
+[code]Breeding 82% - Dahiru, Aquarium 2 -> (2) 25 %[/code]
 
 [list]
 [*][b]Breeding 82%[/b]: the genes you can expect in the young of this animal and its best partner in your zoo. Vitality and longevity count twice, fertility and immunity once. Green and orange show at a glance which offers are worth a look.
 [*][b]Dahiru, Aquarium 2[/b]: that best partner and where it lives, a habitat or "storage". Partners come from your park [b]and[/b] your storage. Parents, children and siblings are never suggested, and partners near the end of their fertile years count less.
-[*][b]Colour chips[/b]: the colour morphs of this animal x its partner, and the colour the young are most likely to get, with its chance. A filled chip means the animal shows that colour, an outlined chip means it carries it hidden. The chips use the colours of the species' own variants (white, black, gold, blue ...).
+[*][b]Colour column[/b]: a column of its own next to Maturity, in the market and in storage. Numbered chips in the colours of the species' own variants: a full chip means the animal shows that colour, a ring means it carries it hidden. Click the header to sort by colour.
+[*][b]Info card[/b]: hover a row for the whole lab result: partner and its colours, every colour chance of the young, and what each number means for this species.
 [*][b]Selling zoo[/b] (optional): two offers from the same zoo may be siblings.
 [/list]
+How colour morphs and carriers are inherited, with a live Punnett square: [url=https://mrpantone.github.io/genetics-inc/genetics/]interactive genetics sheet[/url]
 
 [size=5][b]Settings menu[/b][/size]
 A small logo button at the top right, in the park and in the trade hub, opens the Genetics Inc. menu:
 [list]
-[*][b]Display[/b]: badges in the market and in storage, partner name, partner's habitat, selling zoo, colour morphs, partners from park and storage, park only or storage only, hide badges below a score, the scores for green and orange, text size, language (game, English, Deutsch), colour marks in the park animal list. Kept with your save.
+[*][b]Display[/b]: badges in the market and in storage, partner name, partner's habitat, selling zoo, colour morphs, partners from park and storage, park only or storage only, Breeding % by: average young or best possible young, hide badges below a score, the scores for green and orange, text size, language (game, English, Deutsch), colour marks in the park animal list. Kept with your player profile across game starts.
 [*][b]Log[/b]: what Genetics Inc. did, in English. "Copy" puts it on the clipboard for bug reports.
 [*][b]Status[/b]: the helper connection and the last park scan.
 [/list]
@@ -61,13 +63,13 @@ The helper [b]only reads[/b]. The one thing it writes is a text block that the G
 [*][b]Do I need the helper?[/b] No. Without it you still get the breeding score, the best partner and the visible colours. The helper adds the hidden part: which animals [i]carry[/i] a colour, the partner's colours and the colour chances of the young, and the colour marks in the park animal list.
 [*][b]How does it work?[/b] The game keeps the colour genes in memory but does not hand them to mods. While Planet Zoo 2 runs, the helper looks up each animal that Genetics Inc. lists (park, storage, current market page) in the game's memory, reads its colour gene and passes it to the mod through a small text "mailbox" that the mod sets aside for it. It never writes anything else into the game.
 [*][b]Is it safe?[/b] It only reads, it has no internet connection and it sends nothing anywhere. It does not touch your save files. Everything it keeps is in Documents\GeneticsInc. The full source code is on GitHub.
-[*][b]My antivirus or SmartScreen warns about it.[/b] The exe is built with PyInstaller and is not signed, which some scanners flag by mistake, and reading another program's memory looks suspicious to them. The release zip is built on GitHub from the public source ([url=https://github.com/MrPantone/genetics-inc/actions]build log[/url]); see the [url=https://www.virustotal.com/gui/file/63b869ec5c598e1a8379934d748da7004ddf295f09af26e25c7ef34ff283d0f2]VirusTotal report for 1.8.6[/url]. Choose "More info" > "Run anyway", or build it yourself from the source.
+[*][b]My antivirus or SmartScreen warns about it.[/b] The exe is built with PyInstaller and is not signed, which some scanners flag by mistake, and reading another program's memory looks suspicious to them. The release zip is built on GitHub from the public source ([url=https://github.com/MrPantone/genetics-inc/actions]build log[/url]); see the [url=VIRUSTOTAL_LINK_1.11.0]VirusTotal report for 1.11.0[/url]. Choose "More info" > "Run anyway", or build it yourself from the source.
 [*][b]Requirements:[/b] Windows 10 or 11, the Genetics Inc. mod. No Python needed. About 23 MB, almost no CPU while it waits for the game.
-[*][b]When do the colours show up?[/b] Usually within a few seconds of opening a market page or your storage. Right after loading a zoo it can take a minute until it has found everything.
+[*][b]When do the colours show up?[/b] Usually about a second after a market page or your storage opens. Right after loading a zoo it can take a little longer.
 [*][b]Its window[/b] (desktop shortcut "Genetics Inc. Helper") says "Connected" when all is well, with green dots for Planet Zoo 2, the Genetics Inc. mod, the mailbox and the colour genes it knows. "Connecting..." with an orange "mod: not seen yet" means the game is still loading or the mod is not installed: open the trade hub once. An orange "mailbox: not found yet" means it is still searching; give it a moment.
-[*][b]After a game update[/b] the helper may need an update before it finds the colour genes again. The badges keep working without colours in the meantime.
+[*][b]After a game update:[/b] after a small patch the helper finds the colour genes again by itself. After a big update it may need a new version; the badges keep working without colours meanwhile.
 [*][b]Crash window option:[/b] if Planet Zoo 2 crashes, the helper can close Frontier's crash report window for you once the crash dump is written (the dump stays). Turn it off in the helper window if you want to send reports yourself.
-[*][b]Bug reports:[/b] please attach Documents\GeneticsInc\helper.log.
+[*][b]Bug reports:[/b] please attach Documents\GeneticsInc\helper.log and gi.log.
 [/list]
 
 [size=5][b]Read-only[/b][/size]
@@ -93,14 +95,28 @@ Delete [b]Planet Zoo 2\Win64\ovldata\GeneticsInc[/b]. Helper: open its window fr
 [/list]
 
 [size=5][b]Bug reports[/b][/size]
-Please open the Genetics Inc. menu, go to [b]Log[/b], press [b]Copy[/b] and paste the log into your post. For the helper, add Documents\GeneticsInc\helper.log.
+Please open the Genetics Inc. menu, go to [b]Log[/b], press [b]Copy[/b] and paste the log into your post. For the helper, add Documents\GeneticsInc\helper.log and gi.log.
+
+[size=5][b]For modders[/b][/size]
+The game keeps a table of park animals with 400 bytes per animal. The four visible genes sit at offset [font=Courier New]+0x1e[/font], one byte per letter (A=0, B=1, C=2, D=3). The hidden colour gene is a fifth block of 12 bytes at [font=Courier New]+0x5f[/font]: bytes 1 to 6 are the copy from the mother, bytes 7 to 12 the copy from the father, switch 1 first. A child's first letter comes from the mother and the second from the father.
+
+The visible genes follow the same layout: fertility and immunity count mixed pairs, size and longevity count A and B letters out of 12, and the game rounds down. Switch N corresponds to the game's morph index N - 1 (wolf: morph 0 white, morph 2 red). Checked on wolves, warthogs and turtles, with no exceptions found. [url=https://mrpantone.github.io/genetics-inc/genetics/]Interactive genetics sheet[/url]
+
+[size=5][b]Changelog[/b][/size]
+[b]0.3.0[/b]
+[list]
+[*]Colour column in the market and in storage: numbered chips for colours an animal shows, carries or has masked; click the header to sort by colour.
+[*]Info card on the breeding badge: animal, partner and every colour chance of the young in plain words.
+[*]Colour chips in the park animal list (Management > Animals), also after renaming an animal; animals are matched by the game's own ID.
+[*]Settings are kept reliably across game starts.
+[*]No park re-read when switching between park and trade hub.
+[*]Piebald counts as normal coat, not as a colour.
+[*]Helper 1.11.0: finds park animals within seconds and finds the colour genes again by itself after small game patches.
+[/list]
 
 [size=5][b]Source code[/b][/size]
 MIT licensed, with the full commit history: [url=https://github.com/MrPantone/genetics-inc]github.com/MrPantone/genetics-inc[/url]
 Both zips on this page, the mod and the helper, are built from that source by GitHub Actions, not on my PC. The same files are on the [url=https://github.com/MrPantone/genetics-inc/releases]GitHub releases page[/url].
 Made with AI assistance (Claude) and tested in game.
-
-[size=5][b]Deutsch[/b][/size]
-Genetics Inc. zeigt im Tiermarkt und im Tierlager an jedem Tier den besten Zuchtpartner aus deinem Zoo (Park und Lager, mit Gehege), den erwarteten Genwert der Jungen und die Farbvarianten. Mit dem optionalen Helper auch, welche Farben ein Tier verdeckt traegt. Menue und Abzeichen gibt es auf Deutsch und Englisch. Genetics Inc. liest nur: es kauft, verkauft und bewegt nichts.
 
 [size=2]© 2026 Mr.Pantone · MIT License[/size]

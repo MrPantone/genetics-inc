@@ -1,23 +1,41 @@
 # Genetics Inc. for Planet Zoo 2 (version 0.3.0)
 
-Breeding badges in the trade hub. Every animal in the Animal Market and in
-your Animal Storage gets a small badge:
+Your zoo's DNA testing lab. Every animal in the Animal Market and in your
+Animal Storage gets a breeding badge and a Colour column:
 
-    Breeding 82% - Rufus, Wolf North | SneakyZoo | carrier 2
+    Breeding 82% - Dahiru, Aquarium 2 -> (2) 25 %
 
-(German game: "Zucht 82% - ...")
 
-* **82%**: the genes you can expect in the young of this animal and its
-  best partner in your zoo (vitality and longevity count twice).
-* **Rufus, Wolf North**: that partner and where it lives (a habitat, or
-  "storage"). Parents, children and siblings are never suggested; partners
-  near the end of their fertile years count less.
-* **SneakyZoo**: the selling zoo (two offers from one zoo may be siblings).
-* **colour**: the colour morph the animal shows. With the optional Genetics Inc.
-  helper running, also the colours it carries but does not show
-  ("carrier 2").
+* **82%**: the genes you can expect in the young of this animal and its best
+  partner in your zoo. Vitality and longevity count twice, fertility and
+  immunity once. Green and orange show at a glance which offers are worth a look.
+* **Dahiru, Aquarium 2**: that partner and where it lives (a habitat, or
+  "storage"). Partners come from your park and your storage. Parents, children
+  and siblings are never suggested; partners near the end of their fertile
+  years count less.
+* **-> (2) 25 %**: the colour the young can get with that partner, and the chance.
+* **Colour column** (next to Maturity): the animal's colour genes as numbered
+  chips. A full chip means the animal shows that colour, a ring means it
+  carries it hidden, a faded chip is a second colour the animal carries
+  twice but that is hidden behind the first (masked). The number is the colour switch (1-6), the chip colour is
+  the species' own variant (white, black, gold, blue ...). Click the column
+  header to sort by colour. Piebald counts as normal coat, not
+  as a colour.
+* **Info card**: hover a row and the breeding badge opens into the full result: partner and its colours, every colour
+  chance of the young, and what each number means for this species.
+
+New to colour morphs and carriers? The interactive explainer sheet shows
+how they are inherited, with a live Punnett square:
+https://mrpantone.github.io/genetics-inc/genetics/
 
 Genetics Inc. only reads. It never buys, sells, moves or changes an animal.
+
+## Best possible young (optional)
+
+By default the score is the *average* young. Switch "Breeding % by" to
+**Best possible** to rank by the best young a pair can have instead; the badge
+then reads "Breeding 74% · max 100%". Useful when you breed towards 100 % and
+can wait a few generations.
 
 ## Install
 
@@ -27,74 +45,64 @@ Genetics Inc. only reads. It never buys, sells, moves or changes an animal.
 3. Check: `Planet Zoo 2\Win64\ovldata\GeneticsInc\Main.ovl` exists.
 4. Start the game. Its one-time "modifications detected" notice is expected.
 
+Updating: copy the new Win64 folder over the old one. Your settings stay.
 Uninstall: delete `Planet Zoo 2\Win64\ovldata\GeneticsInc`.
 
 ## Colour carriers (optional helper)
 
 The game keeps the colour genes hidden from mods. `GeneticsInc-Helper.exe`
-(separate download, Windows) reads them from the game's memory while you
-play and hands them to Genetics Inc. It reads only; the one thing it writes is a
+(separate download, Windows) reads them from the game's memory while you play
+and hands them to Genetics Inc. It reads only; the one thing it writes is a
 text block Genetics Inc. reserves for it (its "mailbox"), never game values.
-Without the helper the badges show the visible colour only.
+Without the helper the Colour column shows the visible colour only.
 
-With the helper, the badge also names the partner's colours ("Rufus
-(carrier 2)") and the chance of a colour in the young ("colour 2 in 25 % of
-young"), and the game's own park animal list (Management > Animals) marks
-every colour carrier.
+With the helper you also see carriers (ring chips), the partner's colours, the
+colour chances of the young, and colour marks in the game's own park animal
+list (Management > Animals). Colours usually appear about a second after a
+market page or your storage opens.
 
-Install the helper: double-click `GeneticsInc-Helper.exe` and press
-**Install**. It copies itself to `Documents\GeneticsInc`, starts with Windows
-(it waits quietly for Planet Zoo 2) and puts a shortcut on the desktop and in
-the Start menu. The shortcut opens its window: whether the helper, the game,
-the mod and the mailbox are connected, how many colour genes it knows,
-Start / Stop, a few settings, the helper log and Uninstall.
+Install: double-click `GeneticsInc-Helper.exe` and press **Install**. It copies
+itself to `Documents\GeneticsInc`, starts with Windows (it waits quietly for
+Planet Zoo 2) and adds a desktop and Start menu shortcut. The shortcut opens
+its window: connection, colour genes known, Start / Stop, settings, helper log
+and Uninstall. After a small game patch the helper finds its way again by
+itself; after a big update it may need a new version.
 
 ## The Genetics Inc. button
 
-A small logo button at the top right, in the park and in the trade hub,
-opens the settings menu:
+A small logo button at the top right, in the park and in the trade hub:
 
 * **Display**: badges in the market / in storage, partner name, partner's
   habitat, selling zoo, colour morphs; partners from park and storage, park
-  only or storage only; hide badges below a score; the scores for green and
-  orange; text size; badge language (game, English, Deutsch); colour marks
-  in the park animal list. Kept across game starts.
-* **Log**: what Genetics Inc. did, in English (park scans, market pages,
-  helper colour genes, settings). "Copy" puts it on the clipboard.
-* **Status**: the helper connection and the park scan.
+  only or storage only; Breeding % by average or best possible young; hide
+  badges below a score; the scores for green and orange; text size; language
+  (game, English, Deutsch); colour marks in the park animal list.
+  Kept with your player profile across game starts.
+* **Log**: what Genetics Inc. did, in English. "Copy" puts it on the clipboard.
+* **Status**: helper connection, park scan, version.
 
-## Changes in 0.3.0
+## Bug reports
 
-* **Colour column** in the market and the storage, right after Maturity:
-  round chips per colour morph (filled = shows, cream disc with ring =
-  carries, struck number = shown but hidden behind a lower colour), laid out
-  as a figure when there are several. Names and colours from the game's
-  Zoopedia. Piebald (puffer, nyala, camel, elephant, reef shark) is their
-  normal coat and gets no chip.
-* **Sort and filter by colour**: click the Colour header (shows first,
-  then carriers, then none; again for the other way, a third time off). The
-  funnel filters the page by colour. The sort holds when you click a row.
-* **Info card** on the badge: the animal, its best partner and the young
-  (colour shares per cross), opening out of the badge.
-* **Park animal list** (Management > Animals): the same colour chips. A
-  renamed animal keeps its chips.
-* Rows are matched to animals by the game's own list ID: two animals of one
-  name, or a filtered storage list, no longer mix up badges and chips.
-* Settings are kept across game starts.
-* No park reading while the game changes between park and trade hub.
-* Helper 1.11.0: finds the park animals within seconds after loading (fixed
-  memory paths for the current game version, beacon searched near its last
-  place first), and keeps working after a game update by learning new paths.
+Menu > Log > Copy, paste it into your post. With the helper, also attach
+`Documents\GeneticsInc\helper.log` and `gi.log`.
+
+## Technical notes, for modders
+
+The game keeps a table of park animals with 400 bytes per animal. The four
+visible genes sit at offset `+0x1e`, one byte per letter (A=0, B=1, C=2,
+D=3). The hidden colour gene is a fifth block of 12 bytes at `+0x5f`: bytes
+1 to 6 are the copy from the mother, bytes 7 to 12 the copy from the father,
+switch 1 first. A child's first letter comes from the mother and the second
+from the father.
+
+The visible genes follow the same layout: fertility and immunity count mixed
+pairs, size and longevity count A and B letters out of 12, and the game rounds
+down. Switch N corresponds to the game's morph index N - 1 (wolf: morph 0
+white, morph 2 red). Checked on wolves, warthogs and turtles, with no
+exceptions found. Interactive sheet:
+https://mrpantone.github.io/genetics-inc/genetics/
 
 ## With BreedLab
 
 BreedLab shows the same badges (and much more). With BreedLab installed,
 Genetics Inc. steps aside; you need only one of the two.
-
----
-
-**Deutsch, kurz:** Genetics Inc. zeigt im Tiermarkt und im Tierlager an jedem Tier
-den besten Zuchtpartner aus deinem Zoo (Park und Lager, mit Gehege), den
-erwarteten Genwert der Jungen und die Farbe. Mit dem optionalen Helper auch,
-welche Farben ein Tier verdeckt traegt. Genetics Inc. liest nur, es kauft, verkauft
-und bewegt nichts.

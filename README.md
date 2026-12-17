@@ -4,10 +4,7 @@
 
 **The best breeding partner for every animal in the Planet Zoo 2 market.**
 
-Every offer in the Animal Market and every animal in your Animal Storage gets
-a small badge: the breeding score with the best partner in your zoo, who that
-partner is and where it lives, and the colour morphs of both and of their
-young. An optional Windows helper also reveals hidden colour carriers.
+Every offer in the Animal Market and every animal in your Animal Storage gets a breeding badge (score with the best partner in your zoo, who it is and where it lives, the young's colour chance) and a Colour column with numbered chips for the colours it shows and carries. Hover a row for the info card. An optional Windows helper also reveals hidden colour carriers.
 Read-only: Genetics Inc. never buys, sells, moves or changes an animal.
 
 ![Genetics Inc.](docs/media/nexus_cover_v2.png)
@@ -61,6 +58,12 @@ Genetics Inc. is the standalone part of BreedLab, a larger breeding mod by the
 same author. The history before December 2026 is the helper's history inside
 BreedLab. Made with AI assistance (Claude); the commits carry a
 `Co-Authored-By: Claude` line.
+
+## For modders
+
+The park animal table layout, the colour gene offsets and how the game
+inherits them are in [geneticsinc/README.md](geneticsinc/README.md#technical-notes-for-modders)
+("Technical notes, for modders"), with the [interactive genetics sheet](https://mrpantone.github.io/genetics-inc/genetics/).
 
 ## License
 
