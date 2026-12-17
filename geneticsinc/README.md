@@ -1,4 +1,4 @@
-# Genetics Inc. for Planet Zoo 2 (version 0.2.0)
+# Genetics Inc. for Planet Zoo 2 (version 0.3.0)
 
 Breeding badges in the trade hub. Every animal in the Animal Market and in
 your Animal Storage gets a small badge:
@@ -62,6 +62,29 @@ opens the settings menu:
 * **Log**: what Genetics Inc. did, in English (park scans, market pages,
   helper colour genes, settings). "Copy" puts it on the clipboard.
 * **Status**: the helper connection and the park scan.
+
+## Changes in 0.3.0
+
+* **Colour column** in the market and the storage, right after Maturity:
+  round chips per colour morph (filled = shows, cream disc with ring =
+  carries, struck number = shown but hidden behind a lower colour), laid out
+  as a figure when there are several. Names and colours from the game's
+  Zoopedia. Piebald (puffer, nyala, camel, elephant, reef shark) is their
+  normal coat and gets no chip.
+* **Sort and filter by colour**: click the Colour header (shows first,
+  then carriers, then none; again for the other way, a third time off). The
+  funnel filters the page by colour. The sort holds when you click a row.
+* **Info card** on the badge: the animal, its best partner and the young
+  (colour shares per cross), opening out of the badge.
+* **Park animal list** (Management > Animals): the same colour chips. A
+  renamed animal keeps its chips.
+* Rows are matched to animals by the game's own list ID: two animals of one
+  name, or a filtered storage list, no longer mix up badges and chips.
+* Settings are kept across game starts.
+* No park reading while the game changes between park and trade hub.
+* Helper 1.11.0: finds the park animals within seconds after loading (fixed
+  memory paths for the current game version, beacon searched near its last
+  place first), and keeps working after a game update by learning new paths.
 
 ## With BreedLab
 

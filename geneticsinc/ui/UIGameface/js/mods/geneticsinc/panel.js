@@ -85,7 +85,7 @@ function M(en, ...vals) {
     return t;
 }
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.3.0';
 const LOGO = 'GeneticsInc/logo.svg';
 
 // game-like colours (fixed values: the game's CSS variables went transparent)

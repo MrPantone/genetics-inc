@@ -54,7 +54,7 @@ import chainlearn as CL
 import mailbox as M
 import pz2_table as T
 
-VERSION = "1.10.10"
+VERSION = "1.11.0"
 # 1.10.5 (16.12., MrPantone: after quitting, the game's crash reporter keeps the
 # old PlanetZoo2.exe alive for minutes): a second game process = the new
 # game; the helper leaves the old one at once
@@ -93,6 +93,23 @@ OFFER_MAX = 1024
 # game starts in 2 zoos. A game update can break it: then the content search
 # below takes over as before (pointer_scan.py scan finds the new chain).
 TABLE_CHAIN = (0x3D09CC0, (0xC86, 0x40, 0x50, 0x0))
+# 16./17.12. (MrPantone: park chips minutes late after the game update): the
+# chains of the current build (exe stamp 1796840753), found by a 6-level scan
+# and checked over three game starts; tried before the learned ones
+TABLE_CHAINS = [
+    (0x36BB180, (0x10, 0x5A0, 0xDB0, 0x0,)),
+    (0x36BB180, (0x10, 0x7A8, 0xDB0, 0x0,)),
+    (0x36BB180, (0x10, 0x828, 0xDB0, 0x0,)),
+    (0x36BB180, (0x10, 0xDC0, 0xDB0, 0x0,)),
+    (0x36B3060, (0xD0, 0xD08, 0xDB0, 0x0,)),
+    (0x36B3060, (0xF0, 0xD88, 0xDB0, 0x0,)),
+    (0x36B3060, (0xB0, 0xE08, 0xDB0, 0x0,)),
+    (0x36BB180, (0x0, 0x80, 0x70, 0xDB0, 0x0,)),
+    (0x36BB180, (0x0, 0x20, 0x170, 0xDB0, 0x0,)),
+    (0x36BB180, (0x0, 0x68, 0x150, 0xDB0, 0x0,)),
+    (0x36BB180, (0x0, 0x38, 0x1A8, 0xDB0, 0x0,)),
+    TABLE_CHAIN,
+]
 # 06.12. 13:10 (MrPantone: main menu and mailbox still slow): in the main menu
 # the chain leads nowhere and the content search ran over all memory every
 # round (~55 s). Once the chain has worked for this game build (exe stamp kept
@@ -752,7 +769,7 @@ class Helper:
         if kind in self.cands:
             return self.cands[kind]
         out = []
-        fixed = [TABLE_CHAIN] if kind == "table" else OFFER_CHAINS
+        fixed = TABLE_CHAINS if kind == "table" else OFFER_CHAINS
         out += [(rva, tuple(offs), "fest") for rva, offs in fixed]
         if self.learned.get("stamp") == self.exe_stamp:
             out += [(int(r), tuple(o), "gelernt") for r, o in self.learned.get(kind, [])]

@@ -16,7 +16,7 @@ import { setSpeciesFacts, noteListName, requestFamily, takeFamilyData, famOf, pa
 import { setColourGenes, poolBeaconText } from './colour.js';
 import { decorate, rowSignature, BADGE_CLASS, ROW_SELECTOR, isOurNode, setBadgeErrorLog } from './badges.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.3.0';
 // settings menu + English log (06.12.)
 import { mountPanel, onSettings, settings, log } from './panel.js';
 // 15.12.: the colour column's and sort's notes (once each) into this log

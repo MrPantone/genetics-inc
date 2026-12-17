@@ -32,7 +32,7 @@ local error     = global.error
 
 local Core = module(...)
 
-Core.sVersion = "0.2.0"
+Core.sVersion = "0.3.0"
 Core.sBuild = "__BL_BUILD__"   -- replaced by tools/build_mod.sh (date + source hash)
 Core.bBooted = false
 
